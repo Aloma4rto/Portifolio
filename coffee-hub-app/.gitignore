@@ -1,0 +1,16 @@
+# Dependências e builds (gerados, não vão para o GitHub)
+node_modules/
+dist/
+*.log
+.DS_Store
+
+# Segredos: nunca commitar. O .env.example (só placeholders) pode ir.
+.env
+.env.*
+!.env.example
+frontend/config.js
+
+# Dumps e backups locais do banco (podem conter dados de usuários)
+*.dump
+*.sql.gz
+backup*.json
