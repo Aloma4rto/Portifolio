@@ -1,31 +1,19 @@
-# Coffee Hub — Backend (integração futura)
+# Coffee Hub — Backend (Supabase)
 
-**Hoje não existe servidor próprio** — e isso é de propósito. O app salva
-os dados localmente no aparelho (`localStorage`), através da camada de
-dados isolada no objeto `store`, em `frontend/app.js`.
+**Não existe servidor próprio** — e isso é de propósito. O backend é o
+**Supabase** (Postgres + login + regras de segurança no banco), no plano
+gratuito, região South America (São Paulo) `sa-east-1`.
 
-## O caminho planejado: Supabase (backend como serviço)
-
-Em vez de manter um servidor, a próxima etapa usa o **Supabase**
-(Postgres + login + regras de segurança no banco), gratuito e sem
-infraestrutura para cuidar:
-
-- **Banco e regras:** `../database/` (schema + Row Level Security).
-- **Plano completo** (comparação de opções, limites do gratuito,
-  segurança e roteiro em etapas): `../docs/banco-de-dados-plano.md`.
-- **Configuração:** `../frontend/config.example.js` e `../.env.example`
-  mostram o formato — só placeholders. Nenhuma chave real existe ainda,
-  e a chave secreta (`service_role`) nunca entra no app nem no GitHub;
-  quem protege os dados são as regras (RLS) dentro do banco.
-
-## Onde a integração entra no código
-
-1. Criar `frontend/db.js` falando com o Supabase, com funções como
-   `listRecipes()`, `publishRecipe()`, `listOpinions()`,
-   `toggleFavorite()`, `listJourney()` etc.
-2. As telas (em `frontend/app.js`) passam a chamar o `db.js` em vez de
-   `store.set(...)`; o objeto `state` vira o cache do que veio do banco.
-3. O `store` continua guardando o tema claro/escuro e um cache local.
-
-A interface não precisa ser reescrita — foi para isso que a camada de
-dados ficou isolada desde o começo.
+- **Banco e regras:** `../database/` — `schema.sql` (tabelas + Row Level
+  Security) e `seed.sql` (7 receitas clássicas), já aplicados no projeto
+  `coffee-hub` em 2026-12-29.
+- **Quem acessa:** o frontend (`../frontend/app.js`) usa a biblioteca
+  oficial `@supabase/supabase-js` com a URL do projeto e a chave
+  *publishable* de `../frontend/config.js`. Essa chave é pública por
+  desenho: quem protege os dados são o login e as políticas RLS —
+  leitura pública do que é público, escrita só do dono, favoritos e
+  trajetória privados.
+- **Segredos:** a chave secreta (`service_role`) e a senha do banco
+  nunca entram no app nem no GitHub.
+- **Plano completo** (comparação de opções, limites do gratuito e
+  segurança): `../docs/banco-de-dados-plano.md`.
