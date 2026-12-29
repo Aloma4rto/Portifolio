@@ -29,7 +29,7 @@
     ],
     "linux": {
       "category": "Utility",
-      "description": "Receitas de café, trajetória, opiniões e favoritos. Dados salvos localmente, sem login.",
+      "description": "Receitas de café, trajetória, opiniões e favoritos, com login e dados online no Supabase.",
       "desktop": {
         "Categories": "Utility;",
         "Comment": "Hub para baristas e amantes de café",
@@ -46,7 +46,7 @@
     },
     "productName": "Coffee Hub"
   },
-  "description": "Coffee Hub — aplicativo desktop Linux (Mint/Cinnamon) para baristas e amantes de café",
+  "description": "Coffee Hub — site web e aplicativo desktop Linux (Mint/Cinnamon) para baristas e amantes de café, com login e banco online no Supabase",
   "devDependencies": {
     "electron": "^33.0.0",
     "electron-builder": "^25.0.0"
@@ -61,6 +61,6 @@
     "dist:linux:deb": "electron-builder --linux deb",
     "dist:linux:appimage": "electron-builder --linux AppImage"
   },
-  "version": "1.1.0",
+  "version": "1.2.0",
   "homepage": "https://github.com/Aloma4rto"
 }

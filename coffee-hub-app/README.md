@@ -1,4 +1,4 @@
-# Coffee Hub — aplicativo desktop Linux + web
+# Coffee Hub — site web + aplicativo desktop Linux
 
 Hub digital para **baristas e amantes de café**: receitas clássicas com
 proporções e passo a passo, publicação de receita própria, opiniões com
@@ -11,8 +11,9 @@ escuro preto/marrom é o padrão** — o claro continua disponível no botão
 de tema e a escolha fica salva — com animações leves de fluidez entre
 telas e cartões.
 
-> Foco atual: **versão Linux (Mint/Cinnamon)**. A versão mobile fica
-> para depois; o frontend já é responsivo para quando ela voltar.
+> Foco atual: **site web funcional para todos**, com login e banco
+> online (Supabase). O aplicativo Linux (Mint/Cinnamon) compartilha o
+> mesmo frontend; a versão mobile fica para depois.
 
 ## Estrutura do projeto
 
@@ -21,15 +22,15 @@ coffee-hub-app/
 ├── frontend/        # a interface (HTML/CSS/JS puro) — é o que você edita
 │   ├── index.html   # telas + animação de entrada
 │   ├── styles.css   # tema escuro padrão, tema claro, animações
-│   ├── app.js       # telas + camada de dados isolada (objeto `store`)
-│   ├── config.example.js  # formato da config do banco (sem chaves)
+│   ├── app.js       # telas + acesso ao Supabase (login e dados)
+│   ├── config.js    # URL + chave publishable (pública) do Supabase
+│   ├── config.example.js  # formato da config, com placeholders
 │   └── assets/      # ícone
 ├── web/             # como rodar/publicar a versão web (serve o frontend)
 ├── desktop-linux/   # aplicativo Linux Mint/Cinnamon (Electron)
 │   └── electron/main.cjs  # a janela do app
-├── backend/         # integração futura: hoje não há servidor próprio;
-│                    # o caminho é Supabase (ver README da pasta)
-├── database/        # schema.sql + seed.sql prontos para a próxima etapa
+├── backend/         # Supabase como backend (sem servidor próprio)
+├── database/        # schema.sql + seed.sql aplicados no Supabase
 ├── docs/            # plano do banco de dados e documentação
 ├── resources/       # ícones do aplicativo (PNG)
 ├── .github/workflows/  # gerar .deb/AppImage na nuvem (GitHub Actions)
@@ -54,7 +55,7 @@ prontos. Depois:
 
 - **`.deb` (recomendado):** dois cliques → **Instalar pacote** →
   procure **Coffee Hub** no menu do Cinnamon. Pelo terminal:
-  `sudo apt install ./coffee-hub_1.1.0_amd64.deb`
+  `sudo apt install ./coffee-hub_1.2.0_amd64.deb`
 - **AppImage (portátil):** permita executar como programa
   (Propriedades → Permissões) e dê dois cliques.
 
@@ -63,13 +64,16 @@ repositório → baixe o artefato `coffee-hub-linux`.
 
 ## Estado atual e próximos passos
 
-- **Dados locais**: receitas publicadas, opiniões, favoritos,
-  trajetória e perfil ficam no próprio computador (`localStorage`),
-  um perfil por aparelho, sem login.
-- **Próxima etapa — banco de dados online, gratuito e seguro**
-  (Supabase): o desenho já está pronto em `database/` e o plano
-  completo em `docs/banco-de-dados-plano.md`. A camada de dados está
-  isolada no objeto `store` (`frontend/app.js`) justamente para essa
-  troca não exigir reescrever a interface. Nenhuma chave existe ainda;
-  segredos nunca vão para o GitHub (ver `.gitignore` e `.env.example`).
-- Depois: login com vários usuários, sincronização e a versão mobile.
+- **Banco online no ar**: projeto Supabase `coffee-hub` na região
+  South America (São Paulo), com tabelas, Row Level Security e as 7
+  receitas clássicas aplicadas (`database/schema.sql` e `seed.sql`).
+- **Login e dados compartilhados**: cadastro/login, publicar receita,
+  opiniões (uma por pessoa por receita), favoritos e trajetória
+  privados e perfil — tudo no banco, igual no site e no app Linux.
+  Visitante sem login lê receitas e opiniões; escrever pede login.
+  Só o tema claro/escuro continua salvo no aparelho.
+- **Segurança**: no código vai apenas a chave *publishable*, que é
+  pública por desenho; quem protege os dados são o login e as regras
+  RLS no banco. Chave secreta e senha do banco nunca vão para o GitHub.
+- Próximos passos: publicar o site (GitHub Pages), testar com duas
+  contas e, depois, a versão mobile.
