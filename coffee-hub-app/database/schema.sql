@@ -1,8 +1,8 @@
 -- ============================================================
 -- Coffee Hub — schema inicial (Postgres / Supabase)
--- STATUS: pronto para a etapa de implementacao; ainda NAO foi
--- aplicado em nenhum banco. Rode uma vez no SQL Editor do
--- Supabase (regiao Sao Paulo), depois rode o seed.sql.
+-- STATUS: aplicado em 2026-12-29 no projeto Supabase coffee-hub
+-- (regiao Sao Paulo, sa-east-1). Para recriar do zero em outro
+-- projeto: rode uma vez no SQL Editor do Supabase, depois o seed.sql.
 -- Plano completo: docs/banco-de-dados-plano.md
 -- ============================================================
 

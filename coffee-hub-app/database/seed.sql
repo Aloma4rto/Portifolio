@@ -1,8 +1,8 @@
 -- ============================================================
 -- Coffee Hub — seed das 7 receitas classicas (oficiais)
--- STATUS: pronto para a etapa de implementacao. Rode DEPOIS do
--- schema.sql, no SQL Editor do Supabase. Pode rodar de novo:
--- receitas ja existentes (mesmo slug) sao mantidas.
+-- STATUS: aplicado em 2026-12-29 no projeto Supabase coffee-hub
+-- (regiao Sao Paulo, sa-east-1), depois do schema.sql. Pode rodar
+-- de novo: receitas ja existentes (mesmo slug) sao mantidas.
 -- ============================================================
 
 insert into public.recipes
