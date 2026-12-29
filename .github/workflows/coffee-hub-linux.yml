@@ -1,0 +1,33 @@
+name: Coffee Hub — gerar pacote Linux (Mint/Cinnamon)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "coffee-hub-app/**"
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: coffee-hub-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Instalar dependências
+        run: npm install
+      - name: Gerar .deb e AppImage
+        run: |
+          umask 022
+          npx electron-builder --linux deb AppImage
+      - name: Guardar os pacotes para download
+        uses: actions/upload-artifact@v4
+        with:
+          name: coffee-hub-linux
+          path: |
+            coffee-hub-app/dist/*.deb
+            coffee-hub-app/dist/*.AppImage
