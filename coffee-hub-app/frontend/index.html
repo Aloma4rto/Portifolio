@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#140d08">
+  <title>Coffee Hub</title>
+  <!-- Tema aplicado antes de desenhar a tela, para não piscar branco ao abrir.
+       Padrão: escuro (preto/marrom). Se a pessoa já escolheu um tema, ele é lembrado. -->
+  <script>
+    (function () {
+      var tema = "dark";
+      try {
+        var salvo = JSON.parse(localStorage.getItem("coffeehub:theme") || "null");
+        if (salvo === "light" || salvo === "dark") tema = salvo;
+      } catch (e) { /* sem acesso ao localStorage: fica o padrão escuro */ }
+      document.documentElement.setAttribute("data-theme", tema);
+    })();
+  </script>
+  <style>
+    html { background: #140d08; }
+    html[data-theme="light"] { background: #faf5ef; }
+  </style>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Animação de entrada: xícara enchendo + folha de latte art -->
+  <div id="splash" role="button" aria-label="Pular animação de entrada" tabindex="0">
+    <svg class="splash-cup" viewBox="0 0 200 170" aria-hidden="true">
+      <defs>
+        <clipPath id="cupClip">
+          <path d="M35 55 L165 55 L155 135 Q153 150 138 150 L62 150 Q47 150 45 135 Z"/>
+        </clipPath>
+      </defs>
+      <!-- vapor -->
+      <path class="steam steam-1" d="M78 38 q-6 -10 0 -20 q6 -10 0 -18" fill="none"/>
+      <path class="steam steam-2" d="M104 38 q-6 -10 0 -20 q6 -10 0 -18" fill="none"/>
+      <path class="steam steam-3" d="M130 38 q-6 -10 0 -20 q6 -10 0 -18" fill="none"/>
+      <!-- café subindo -->
+      <g clip-path="url(#cupClip)">
+        <rect class="coffee-fill" x="30" y="55" width="140" height="100"/>
+        <!-- folha de latte art -->
+        <g class="latte-leaf" fill="none">
+          <path class="leaf-outline" d="M100 128 C78 112 74 88 100 66 C126 88 122 112 100 128 Z"/>
+          <path class="leaf-vein" d="M100 126 L100 70"/>
+          <path class="leaf-vein" d="M100 108 L86 96"/>
+          <path class="leaf-vein" d="M100 108 L114 96"/>
+          <path class="leaf-vein" d="M100 92 L88 82"/>
+          <path class="leaf-vein" d="M100 92 L112 82"/>
+        </g>
+      </g>
+      <!-- xícara -->
+      <path class="cup-body" d="M35 55 L165 55 L155 135 Q153 150 138 150 L62 150 Q47 150 45 135 Z" fill="none"/>
+      <path class="cup-handle" d="M165 72 q34 4 30 28 q-4 22 -34 20" fill="none"/>
+      <line class="saucer" x1="28" y1="162" x2="172" y2="162"/>
+    </svg>
+    <div class="splash-name">Coffee Hub</div>
+    <div class="splash-hint">toque para pular</div>
+  </div>
+
+  <div id="app" hidden>
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="assets/icon.svg" alt="" width="38" height="38">
+        <div>
+          <strong>Coffee Hub</strong>
+          <small>baristas &amp; amantes de café</small>
+        </div>
+      </div>
+      <nav class="nav" aria-label="Navegação principal">
+        <button data-view="home" class="nav-btn active">Receitas</button>
+        <button data-view="publish" class="nav-btn">Publicar receita</button>
+        <button data-view="journey" class="nav-btn">Minha trajetória</button>
+        <button data-view="profile" class="nav-btn">Perfil</button>
+      </nav>
+      <button id="themeToggle" class="ghost-btn" type="button">Tema escuro</button>
+    </aside>
+
+    <main class="main">
+      <!-- RECEITAS -->
+      <section id="view-home" class="view active">
+        <header class="page-head">
+          <div>
+            <h1>Receitas</h1>
+            <p id="greeting">Explore receitas clássicas e as publicadas por você.</p>
+          </div>
+          <button class="ghost-btn theme-mobile" type="button" data-theme-toggle>Tema</button>
+        </header>
+        <div class="toolbar">
+          <input id="search" type="search" placeholder="Buscar receita ou método..." aria-label="Buscar receita">
+          <label class="check"><input id="onlyFavorites" type="checkbox"> Só favoritos</label>
+        </div>
+        <div id="recipeGrid" class="grid"></div>
+        <p id="emptyRecipes" class="empty" hidden>Nenhuma receita encontrada por aqui.</p>
+      </section>
+
+      <!-- DETALHE -->
+      <section id="view-detail" class="view">
+        <button class="ghost-btn" id="backBtn" type="button">← Voltar</button>
+        <div id="recipeDetail"></div>
+      </section>
+
+      <!-- PUBLICAR -->
+      <section id="view-publish" class="view">
+        <header class="page-head"><div><h1>Publicar receita</h1>
+        <p>Compartilhe sua receita. Ela fica salva neste aparelho.</p></div></header>
+        <form id="publishForm" class="card form">
+          <label>Nome da receita <input name="title" required maxlength="80" placeholder="Ex.: Meu espresso da manhã"></label>
+          <div class="row">
+            <label>Método <input name="method" required maxlength="40" placeholder="Ex.: Espresso, V60, prensa..."></label>
+            <label>Tempo <input name="time" maxlength="30" placeholder="Ex.: 5 min"></label>
+            <label>Dificuldade
+              <select name="difficulty"><option>Fácil</option><option>Média</option><option>Difícil</option></select>
+            </label>
+          </div>
+          <label>Descrição curta <textarea name="description" rows="2" maxlength="240" placeholder="Como fica o resultado?"></textarea></label>
+          <label>Ingredientes e proporções (um por linha)
+            <textarea name="ingredients" rows="4" required placeholder="18 g de café&#10;36 g de água&#10;120 ml de leite"></textarea></label>
+          <label>Passo a passo (um passo por linha)
+            <textarea name="steps" rows="5" required placeholder="Moa o café...&#10;Extraia por 25–30 s..."></textarea></label>
+          <button class="primary-btn" type="submit">Publicar receita</button>
+        </form>
+      </section>
+
+      <!-- TRAJETÓRIA -->
+      <section id="view-journey" class="view">
+        <header class="page-head"><div><h1>Minha trajetória</h1>
+        <p>Registre os marcos da sua jornada com café.</p></div></header>
+        <form id="journeyForm" class="card form">
+          <div class="row">
+            <label>Data <input name="date" type="date" required></label>
+            <label class="grow">Título <input name="title" required maxlength="90" placeholder="Ex.: Primeiro latte art"></label>
+          </div>
+          <label>Como foi? <textarea name="description" rows="2" maxlength="300"></textarea></label>
+          <button class="primary-btn" type="submit">Adicionar à trajetória</button>
+        </form>
+        <ol id="timeline" class="timeline"></ol>
+        <p id="emptyTimeline" class="empty" hidden>Sua trajetória ainda está em branco. Adicione o primeiro marco acima.</p>
+      </section>
+
+      <!-- PERFIL -->
+      <section id="view-profile" class="view">
+        <header class="page-head"><div><h1>Perfil</h1>
+        <p>Um perfil por aparelho, salvo localmente. Barista e consumidor têm as mesmas permissões.</p></div></header>
+        <form id="profileForm" class="card form">
+          <label>Seu nome <input name="name" maxlength="60" placeholder="Como quer ser chamado?"></label>
+          <label>Você é
+            <select name="type"><option value="barista">Barista</option><option value="consumidor">Consumidor / amante de café</option></select>
+          </label>
+          <label>Sobre você <textarea name="bio" rows="3" maxlength="300" placeholder="Sua relação com o café..."></textarea></label>
+          <button class="primary-btn" type="submit">Salvar perfil</button>
+          <p id="profileSaved" class="ok" hidden>Perfil salvo.</p>
+        </form>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Navegação principal">
+      <button data-view="home" class="nav-btn active">Receitas</button>
+      <button data-view="publish" class="nav-btn">Publicar</button>
+      <button data-view="journey" class="nav-btn">Trajetória</button>
+      <button data-view="profile" class="nav-btn">Perfil</button>
+    </nav>
+  </div>
+
+  <div id="toast" role="status" aria-live="polite" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>

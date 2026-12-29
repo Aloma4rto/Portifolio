@@ -1,0 +1,66 @@
+{
+  "author": "nozami",
+  "build": {
+    "appId": "com.nozami.coffeehub",
+    "appImage": {
+      "artifactName": "Coffee-Hub-${version}-${arch}.AppImage"
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
+    },
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "frontend/**",
+      "desktop-linux/electron/**",
+      "resources/icon.png",
+      "package.json"
+    ],
+    "linux": {
+      "category": "Utility",
+      "description": "Receitas de café, trajetória, opiniões e favoritos. Dados salvos localmente, sem login.",
+      "desktop": {
+        "Categories": "Utility;",
+        "Comment": "Hub para baristas e amantes de café",
+        "Keywords": "cafe;coffee;receitas;barista;",
+        "Name": "Coffee Hub"
+      },
+      "icon": "resources/icon.png",
+      "synopsis": "Hub para baristas e amantes de café",
+      "target": [
+        "deb",
+        "AppImage"
+      ],
+      "maintainer": "nozami"
+    },
+    "productName": "Coffee Hub"
+  },
+  "description": "Coffee Hub — aplicativo desktop Linux (Mint/Cinnamon) para baristas e amantes de café",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "license": "MIT",
+  "main": "desktop-linux/electron/main.cjs",
+  "name": "coffee-hub",
+  "scripts": {
+    "web": "npx --yes serve frontend -l 5173",
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux deb AppImage",
+    "dist:linux:deb": "electron-builder --linux deb",
+    "dist:linux:appimage": "electron-builder --linux AppImage"
+  },
+  "version": "1.1.0",
+  "homepage": "https://github.com/Aloma4rto"
+}
