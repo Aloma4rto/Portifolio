@@ -235,7 +235,7 @@ p { color: var(--muted); }
   display: flex; background: var(--surface-2); border-top: 3px double var(--border);
   padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
 }
-.bottom-nav .nav-btn { flex: 1; text-align: center; padding: 10px 4px; font-size: .92rem; }
+.bottom-nav .nav-btn { flex: 1; text-align: center; padding: 10px 2px; font-size: .84rem; }
 @media (min-width: 860px) {
   .sidebar { display: flex; }
   .bottom-nav, .theme-mobile { display: none; }
@@ -269,7 +269,8 @@ input:focus, select:focus, textarea:focus {
 .check input { accent-color: var(--teal); }
 .check input { width: auto; }
 
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+@media (max-width: 560px) { .grid { grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)); gap: 10px; } }
 .recipe-card {
   background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
   overflow: hidden; box-shadow: 0 3px 0 rgba(0, 0, 0, .18), var(--shadow);
@@ -289,30 +290,30 @@ input:focus, select:focus, textarea:focus {
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .recipe-art {
-  position: relative; height: 110px; display: flex; align-items: center; justify-content: center;
+  position: relative; height: 92px; display: flex; align-items: center; justify-content: center; overflow: hidden;
   background:
     repeating-linear-gradient(45deg, rgba(255, 240, 214, .05) 0 6px, transparent 6px 12px),
     linear-gradient(135deg, var(--coffee), var(--accent));
   border-bottom: 3px double rgba(247, 234, 217, .55);
-  color: #f7ead9; font-size: 2.4rem; font-weight: 700;
+  color: #f7ead9; font-size: 2rem; font-weight: 700;
   font-family: Georgia, "Liberation Serif", "DejaVu Serif", serif;
   text-shadow: 0 2px 0 rgba(0, 0, 0, .25);
   transition: filter .25s ease;
 }
 .recipe-art::after {
-  content: ""; position: absolute; width: 72px; height: 72px; border-radius: 50%;
+  content: ""; position: absolute; width: 58px; height: 58px; border-radius: 50%;
   border: 2px solid rgba(247, 234, 217, .5); outline: 1px solid rgba(247, 234, 217, .3);
   outline-offset: 4px;
 }
 .recipe-card:hover .recipe-art { filter: brightness(1.08); }
-.recipe-body { padding: 14px 16px 16px; }
-.recipe-body h3 { margin: 0 0 6px; font-size: 1.08rem; }
-.recipe-body p { margin: 0 0 10px; font-size: .92rem; }
-.meta { display: flex; gap: 8px; flex-wrap: wrap; font-size: .82rem; color: var(--muted); }
+.recipe-body { padding: 11px 12px 12px; }
+.recipe-body h3 { margin: 0 0 4px; font-size: .98rem; }
+.recipe-body p { margin: 0 0 8px; font-size: .85rem; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.meta { display: flex; gap: 6px; flex-wrap: wrap; font-size: .78rem; color: var(--muted); }
 .tag {
   background: var(--cream); color: var(--tag-text); border: 1px solid var(--border);
-  border-radius: 3px; padding: 3px 9px; font-weight: 700;
-  font-size: .72rem; letter-spacing: .09em; text-transform: uppercase;
+  border-radius: 3px; padding: 2px 7px; font-weight: 700;
+  font-size: .66rem; letter-spacing: .08em; text-transform: uppercase;
 }
 .fav { color: var(--teal); font-weight: 700; }
 
@@ -424,6 +425,59 @@ input:focus, select:focus, textarea:focus {
 .status.error { color: #d97b5f; }
 html[data-theme="light"] .status.error { color: #a33b1f; }
 button:disabled { opacity: .55; cursor: wait; transform: none !important; }
-.author-line { margin: 0 0 10px; font-size: .9rem; }
+.author-line { margin: 0 0 10px; font-size: .86rem; }
+.recipe-body .author-line { display: block; -webkit-line-clamp: 1; }
 .recipe-body .author-line { margin-bottom: 8px; }
 #accountCard { margin-bottom: 16px; }
+
+/* ---------- Fotos das receitas (substituem a letra no cartão) ---------- */
+.recipe-art img {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  object-fit: cover; display: block;
+}
+.recipe-art.has-photo::after { display: none; }
+.recipe-card:hover .recipe-art img { filter: brightness(1.06); }
+.detail-photo { margin: 0 0 16px; }
+.detail-photo img {
+  width: 100%; max-height: 340px; object-fit: cover; display: block;
+  border-radius: 10px; border: 1px solid var(--border);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .18), var(--shadow);
+}
+.hint { color: var(--muted); font-weight: 400; font-size: .84rem; }
+input[type="file"] { padding: 9px 11px; }
+
+/* ---------- Botão de tema só com ícone (sol/lua) ---------- */
+.theme-btn {
+  width: 38px; height: 38px; padding: 0; flex: none;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+}
+.theme-btn svg { width: 19px; height: 19px; display: block; }
+.sidebar .theme-btn { align-self: flex-start; }
+
+/* ---------- Cantinho do Café ---------- */
+#cantinhoForm { margin-bottom: 18px; }
+.cantinho-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 16px;
+}
+@media (max-width: 560px) {
+  .cantinho-grid { grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)); gap: 10px; }
+}
+.cantinho-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  overflow: hidden; box-shadow: 0 3px 0 rgba(0, 0, 0, .18), var(--shadow);
+  transition: background-color .35s ease, border-color .35s ease;
+}
+.cantinho-card img {
+  width: 100%; aspect-ratio: 4 / 3; object-fit: cover; display: block;
+  border-bottom: 3px double rgba(247, 234, 217, .35);
+}
+.cantinho-body { padding: 12px 14px 14px; }
+.cantinho-body p { margin: 0 0 8px; }
+.cantinho-meta {
+  display: flex; gap: 8px; align-items: center; flex-wrap: wrap;
+  font-size: .84rem; color: var(--muted);
+}
+.cantinho-meta strong { color: var(--text); }
+.cantinho-meta .remove { margin-left: auto; padding: 5px 10px; font-size: .82rem; }

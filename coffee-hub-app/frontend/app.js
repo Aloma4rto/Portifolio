@@ -5,10 +5,17 @@
    estáticos (ex.: GitHub Pages servindo a pasta frontend/).
 
    DADOS: Supabase (Postgres + Auth), projeto coffee-hub em São Paulo.
-   - Visitante deslogado lê receitas e opiniões (leitura pública).
-   - Logado publica receitas, opina (uma opinião por pessoa por
-     receita), favorita (privado), registra a trajetória (privada) e
-     edita o perfil. Barista e consumidor têm as mesmas permissões.
+   - Visitante deslogado lê receitas, opiniões e o Cantinho do Café
+     (leitura pública). "Publicar receita" e "Minha trajetória" nem
+     aparecem no menu para visitante.
+   - Logado publica receitas (com foto opcional), opina (uma opinião
+     por pessoa por receita), favorita (privado), registra a trajetória
+     (privada), publica foto+legenda no Cantinho e edita o perfil.
+     Barista e consumidor têm as mesmas permissões.
+   - Textos com palavras ofensivas são barrados aqui no cliente e
+     também no banco (trigger) — ver database/migration-2026-12-29-cantinho.sql.
+   - Fotos enviadas vão para o bucket público "fotos" do Storage,
+     na pasta do próprio usuário (<uid>/...).
    - Quem garante isso é o banco: Row Level Security (RLS) nas
      tabelas — ver database/schema.sql. A chave em config.js é a
      publishable, pública por desenho; nunca coloque chave
@@ -56,6 +63,10 @@ var state = {
   opinions: {},               // recipeId -> [{id, authorId, name, rating, comment, createdAt}]
   favorites: [],              // ids de receitas favoritas do usuário logado
   journey: [],                // [{id, date, title, description}]
+  cantinho: [],               // [{id, authorId, name, type, caption, imagePath, createdAt}]
+  cantinhoLoading: false,
+  cantinhoError: "",
+  cantinhoLoaded: false,
   theme: store.get("theme", "dark"),
   currentRecipeId: null,
   pendingRating: 5,
@@ -93,9 +104,76 @@ function friendlyError(err, fallback) {
   if (/already registered|already exists/i.test(m)) return "Já existe uma conta com esse e-mail. Tente entrar em vez de criar conta.";
   if (/password.*(short|weak|at least)/i.test(m)) return "Senha muito curta ou fraca. Use pelo menos 6 caracteres.";
   if (/rate limit|too many/i.test(m)) return "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.";
+  if (/ofensiva/i.test(m)) return OFFENSIVE_MESSAGE;
   if (/failed to fetch|network/i.test(m)) return "Falha de conexão. Verifique sua internet e tente de novo.";
   return fallback || "Algo deu errado. Tente de novo em instantes.";
 }
+/* ---------- Filtro de palavras ofensivas ----------
+   Primeira barreira, no cliente, para avisar na hora. A garantia de
+   verdade é o trigger no banco (mesma lista), que barra mesmo quem
+   tentar enviar por fora do site. Normaliza acentos/caixa/letras
+   trocadas (0=o, 4=a...) e separadores (p.u.t.a, p*u*t*a, pu-ta),
+   mas compara palavras inteiras: "computador" e "disputa" passam. */
+var OFFENSIVE_WORDS = [
+  // português
+  "puta", "puto", "putaria", "caralho", "porra", "merda", "bosta",
+  "foda", "foder", "fodido", "fodida", "cu", "cuzao", "buceta",
+  "xoxota", "xereca", "piroca", "viado", "viadinho", "bicha",
+  "baitola", "sapatao", "traveco", "arrombado", "arrombada", "corno",
+  "corna", "vadia", "vagabunda", "vagabundo", "idiota", "imbecil",
+  "retardado", "retardada", "otario", "otaria", "babaca", "escroto",
+  "escrota", "desgracado", "desgracada", "merdinha", "bostinha",
+  // inglês (principais)
+  "fuck", "fucking", "fucker", "motherfucker", "shit", "shitty",
+  "bitch", "bastard", "asshole", "dick", "pussy", "cunt", "whore",
+  "slut", "faggot", "nigger", "nigga", "retard", "dumbass", "bullshit",
+  "cock", "piss"
+];
+var OFFENSIVE_SET = {};
+OFFENSIVE_WORDS.forEach(function (w) { OFFENSIVE_SET[w] = true; });
+
+function normalizeForFilter(text) {
+  var t = String(text == null ? "" : text).toLowerCase();
+  if (t.normalize) t = t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  var leet = { "0": "o", "1": "i", "3": "e", "4": "a", "5": "s", "7": "t", "@": "a", "$": "s" };
+  t = t.replace(/[013457@$]/g, function (c) { return leet[c]; });
+  return t.replace(/[^a-z]+/g, " ").trim();
+}
+function isOffensiveWord(word) {
+  if (!word) return false;
+  if (OFFENSIVE_SET[word]) return true;
+  if (word.length > 3 && word.charAt(word.length - 1) === "s" &&
+      OFFENSIVE_SET[word.slice(0, -1)]) return true; // plural simples
+  var collapsed = word.replace(/(.)\1+/g, "$1"); // puuuta -> puta
+  return !!OFFENSIVE_SET[collapsed];
+}
+function hasOffensiveTerm(text) {
+  var norm = normalizeForFilter(text);
+  if (!norm) return false;
+  var tokens = norm.split(" ");
+  for (var i = 0; i < tokens.length; i++) {
+    if (isOffensiveWord(tokens[i])) return true;
+    // separadores dentro da palavra: p.u.t.a / pu-ta / mer da
+    var joined = tokens[i];
+    for (var j = i + 1; j < tokens.length && j <= i + 5; j++) {
+      if (tokens[j - 1].length > 2 && tokens[j].length > 2) break;
+      joined += tokens[j];
+      if (joined.length > 14) break;
+      if (isOffensiveWord(joined)) return true;
+    }
+  }
+  return false;
+}
+var OFFENSIVE_MESSAGE =
+  "Ops! Parece que há uma palavra ofensiva no texto. " +
+  "Reescreva com outras palavras para continuar. ☕";
+function offensiveIn(texts) {
+  for (var i = 0; i < texts.length; i++) {
+    if (hasOffensiveTerm(texts[i])) return OFFENSIVE_MESSAGE;
+  }
+  return "";
+}
+
 function profileTypeLabel(type) {
   return type === "consumidor" ? "consumidor / amante de café" : "barista";
 }
@@ -108,11 +186,19 @@ function displayName() {
 }
 
 /* ---------- Tema ---------- */
+var SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></svg>';
+var MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>';
 function applyTheme() {
   document.documentElement.setAttribute("data-theme", state.theme);
-  var label = state.theme === "dark" ? "Tema claro" : "Tema escuro";
-  $("#themeToggle").textContent = label;
-  $all("[data-theme-toggle]").forEach(function (b) { b.textContent = label; });
+  // O ícone mostra o destino: sol para ir ao tema claro, lua para o escuro.
+  var toLight = state.theme === "dark";
+  var label = toLight ? "Mudar para tema claro" : "Mudar para tema escuro";
+  var icon = toLight ? SUN_ICON : MOON_ICON;
+  var main = $("#themeToggle");
+  if (main) { main.innerHTML = icon; main.setAttribute("aria-label", label); main.title = label; }
+  $all("[data-theme-toggle]").forEach(function (b) {
+    b.innerHTML = icon; b.setAttribute("aria-label", label); b.title = label;
+  });
 }
 function toggleTheme() {
   state.theme = state.theme === "dark" ? "light" : "dark";
@@ -121,11 +207,17 @@ function toggleTheme() {
 
 /* ---------- Navegação ---------- */
 function showView(name) {
+  if ((name === "publish" || name === "journey") && !state.user) name = "home";
   $all(".view").forEach(function (v) { v.classList.toggle("active", v.id === "view-" + name); });
   $all(".nav-btn").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-view") === name); });
   if (name === "home") { animateRecipes = true; renderRecipes(); }
   if (name === "journey") { animateJourney = true; renderJourney(); }
+  if (name === "cantinho") { renderCantinho(); loadCantinho(); }
   window.scrollTo(0, 0);
+}
+function currentViewName() {
+  var active = document.querySelector(".view.active");
+  return active ? active.id.replace("view-", "") : "home";
 }
 function goAuth() {
   showView("profile");
@@ -156,8 +248,24 @@ function mapRecipe(row, profilesById) {
     description: row.description || "",
     ingredients: Array.isArray(row.ingredients) ? row.ingredients : [],
     steps: Array.isArray(row.steps) ? row.steps : [],
+    imagePath: row.image_path || "",
     createdAt: row.created_at || ""
   };
+}
+var PHOTO_BUCKET = "fotos";
+function photoUrl(path) {
+  if (!path) return "";
+  if (/^https?:\/\//i.test(path)) return path;
+  if (!db) return "";
+  var res = db.storage.from(PHOTO_BUCKET).getPublicUrl(path);
+  return (res && res.data && res.data.publicUrl) || "";
+}
+function recipeImage(r) {
+  if (r.imagePath) return photoUrl(r.imagePath);
+  if (r.slug && OFFICIAL_ORDER.indexOf(r.slug) !== -1) {
+    return "assets/recipes/" + r.slug + ".jpg";
+  }
+  return "";
 }
 function sortRecipes(list) {
   return list.slice().sort(function (a, b) {
@@ -254,6 +362,7 @@ function renderAll() {
   fillProfile();
   renderRecipes();
   renderJourney();
+  renderCantinho();
 }
 
 /* ---------- Autenticação ---------- */
@@ -285,6 +394,15 @@ function renderAuthState() {
   $("#journeyForm").hidden = !logged;
   $("#emptyTimeline").hidden = !logged || state.journey.length > 0;
   $("#timeline").hidden = !logged;
+
+  // "Publicar receita" e "Minha trajetória" só existem para quem tem perfil.
+  $all("[data-auth-only]").forEach(function (b) { b.hidden = !logged; });
+  var gate = $("#cantinhoGate"), cform = $("#cantinhoForm");
+  if (gate) gate.hidden = logged;
+  if (cform) cform.hidden = !logged;
+  if (!logged && (currentViewName() === "publish" || currentViewName() === "journey")) {
+    showView("home");
+  }
 }
 
 var lastUserId = undefined;
@@ -345,6 +463,8 @@ async function onSignup(ev) {
   ev.preventDefault();
   if (!db) { setStatus("#authMessage", dbError, true); return; }
   var f = ev.target;
+  var badName = offensiveIn([f.name.value]);
+  if (badName) { setStatus("#authMessage", badName, true); return; }
   setBusy(f, true); setStatus("#authMessage", "Criando sua conta…");
   try {
     var res = await db.auth.signUp({
@@ -446,9 +566,13 @@ function renderRecipes() {
   animateRecipes = false;
   $("#recipeGrid").innerHTML = list.map(function (r, i) {
     var avg = averageRating(r.id);
+    var img = recipeImage(r);
     return '<button type="button" class="recipe-card" style="--i:' + Math.min(i, 8) +
       '" data-recipe="' + esc(r.id) + '">' +
-      '<div class="recipe-art" aria-hidden="true">' + esc(r.title.charAt(0)) + "</div>" +
+      '<div class="recipe-art' + (img ? " has-photo" : "") + '" aria-hidden="true">' +
+      esc(r.title.charAt(0)) +
+      (img ? '<img src="' + esc(img) + '" alt="" loading="lazy" onerror="this.remove()">' : "") +
+      "</div>" +
       '<div class="recipe-body"><h3>' + esc(r.title) + "</h3><p>" + esc(r.description) + "</p>" +
       '<p class="author-line">' + esc(authorLine(r)) + "</p>" +
       '<div class="meta"><span class="tag">' + esc(r.method) + '</span>' +
@@ -508,7 +632,12 @@ function openRecipe(id, keepRating) {
       '<button class="primary-btn" type="button" data-go-auth>Entrar / criar conta</button></div>';
   }
 
+  var detailImg = recipeImage(r);
   $("#recipeDetail").innerHTML =
+    (detailImg
+      ? '<figure class="detail-photo"><img src="' + esc(detailImg) +
+        '" alt="Foto da receita ' + esc(r.title) + '" onerror="this.parentNode.remove()"></figure>'
+      : "") +
     '<div class="detail-head"><h1>' + esc(r.title) + "</h1><p>" + esc(r.description) + "</p>" +
     '<p class="author-line">' + esc(authorLine(r)) + "</p>" +
     '<div class="meta"><span class="tag">' + esc(r.method) + "</span>" +
@@ -583,6 +712,8 @@ async function onOpinion(ev, recipeId) {
   if (!state.user) { requireLogin("opinar nas receitas"); return; }
   var f = ev.target;
   var comment = f.comment.value.trim(); if (!comment) return;
+  var badOpinion = offensiveIn([comment]);
+  if (badOpinion) { setStatus("#opinionStatus", badOpinion, true); return; }
   setBusy(f, true);
   setStatus("#opinionStatus", "Enviando sua opinião…");
   try {
@@ -610,6 +741,48 @@ async function onOpinion(ev, recipeId) {
   }
 }
 
+/* ---------- Fotos (Supabase Storage, bucket "fotos") ---------- */
+var MAX_PHOTO_BYTES = 5 * 1024 * 1024;
+var PHOTO_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+function validatePhoto(file, required) {
+  if (!file) return required ? "Escolha uma foto para publicar." : "";
+  if (!PHOTO_TYPES[file.type]) {
+    return "Esse arquivo não é uma imagem válida. Use JPG, PNG, WebP ou GIF.";
+  }
+  if (file.size > MAX_PHOTO_BYTES) {
+    return "A foto é grande demais (máximo de 5 MB). Escolha uma imagem menor.";
+  }
+  return "";
+}
+async function uploadPhoto(file, folder) {
+  var ext = PHOTO_TYPES[file.type] || "jpg";
+  var path = state.user.id + "/" + folder + "-" + Date.now() + "-" +
+    Math.random().toString(36).slice(2, 8) + "." + ext;
+  var res = await db.storage.from(PHOTO_BUCKET).upload(path, file, {
+    contentType: file.type, upsert: false
+  });
+  if (res.error) throw res.error;
+  return path;
+}
+async function removePhoto(path) {
+  if (!path || !db) return;
+  try { await db.storage.from(PHOTO_BUCKET).remove([path]); } catch (e) { /* melhor esforço */ }
+}
+function photoErrorMessage(err, fallback) {
+  var m = (err && err.message) ? String(err.message) : "";
+  if (/bucket not found/i.test(m)) {
+    return "O envio de fotos ainda não está disponível por aqui. " +
+      "Tente publicar sem foto por enquanto.";
+  }
+  if (/payload too large|entity too large/i.test(m)) {
+    return "A foto é grande demais (máximo de 5 MB). Escolha uma imagem menor.";
+  }
+  if (/mime type|invalid.*type/i.test(m)) {
+    return "Esse arquivo não é uma imagem válida. Use JPG, PNG, WebP ou GIF.";
+  }
+  return friendlyError(err, fallback);
+}
+
 /* ---------- Publicar ---------- */
 function lines(text) {
   return text.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
@@ -624,10 +797,22 @@ async function onPublish(ev) {
     setStatus("#publishStatus", "Preencha ingredientes e passo a passo, um por linha.", true);
     return;
   }
+  var bad = offensiveIn([f.title.value, f.method.value, f.time.value,
+    f.description.value, f.ingredients.value, f.steps.value]);
+  if (bad) { setStatus("#publishStatus", bad, true); return; }
+  var photo = f.photo && f.photo.files && f.photo.files[0] ? f.photo.files[0] : null;
+  var photoProblem = validatePhoto(photo, false);
+  if (photoProblem) { setStatus("#publishStatus", photoProblem, true); return; }
+
   setBusy(f, true);
-  setStatus("#publishStatus", "Publicando sua receita…");
+  var uploadedPath = "";
   try {
-    var res = await db.from("recipes").insert({
+    if (photo) {
+      setStatus("#publishStatus", "Enviando a foto…");
+      uploadedPath = await uploadPhoto(photo, "receita");
+    }
+    setStatus("#publishStatus", "Publicando sua receita…");
+    var payload = {
       author_id: state.user.id,
       is_official: false,
       title: f.title.value.trim(),
@@ -637,7 +822,11 @@ async function onPublish(ev) {
       description: f.description.value.trim(),
       ingredients: ingredients,
       steps: steps
-    }).select().single();
+    };
+    // Só manda image_path quando há foto: assim publicar sem foto
+    // continua funcionando mesmo antes da migration ser aplicada.
+    if (uploadedPath) payload.image_path = uploadedPath;
+    var res = await db.from("recipes").insert(payload).select().single();
     if (res.error) throw res.error;
     var profilesById = {};
     if (state.profile) profilesById[state.user.id] = state.profile;
@@ -650,9 +839,172 @@ async function onPublish(ev) {
     toast("Receita publicada!");
     openRecipe(recipe.id);
   } catch (err) {
+    if (uploadedPath) await removePhoto(uploadedPath);
     setStatus("#publishStatus",
-      friendlyError(err, "Não consegui publicar sua receita. Tente de novo."), true);
+      photoErrorMessage(err, "Não consegui publicar sua receita. Tente de novo."), true);
   } finally { setBusy(f, false); }
+}
+
+/* ---------- Cantinho do Café ---------- */
+function isMissingCantinho(err) {
+  var m = ((err && err.message) || "") + " " + ((err && err.code) || "");
+  return /cantinho_posts/i.test(m) &&
+    /(does not exist|not find|schema cache|42P01|PGRST205)/i.test(m);
+}
+async function loadCantinho() {
+  if (!db) {
+    state.cantinhoError = dbError;
+    state.cantinhoLoading = false;
+    renderCantinho();
+    return;
+  }
+  state.cantinhoLoading = true;
+  renderCantinho();
+  try {
+    var results = await Promise.all([
+      db.from("cantinho_posts").select("*")
+        .order("created_at", { ascending: false }).limit(60),
+      db.from("profiles").select("id, display_name, profile_type")
+    ]);
+    if (results[0].error) throw results[0].error;
+    if (results[1].error) throw results[1].error;
+    var profilesById = {};
+    (results[1].data || []).forEach(function (pr) { profilesById[pr.id] = pr; });
+    state.cantinho = (results[0].data || []).map(function (row) {
+      var author = profilesById[row.author_id];
+      return {
+        id: row.id,
+        authorId: row.author_id,
+        name: author ? (author.display_name || "") : "",
+        type: author ? author.profile_type : "",
+        caption: row.caption || "",
+        imagePath: row.image_path || "",
+        createdAt: row.created_at || ""
+      };
+    });
+    state.cantinhoError = "";
+    state.cantinhoLoaded = true;
+  } catch (err) {
+    state.cantinhoError = isMissingCantinho(err)
+      ? "O Cantinho do Café ainda está sendo preparado. Volte em breve! ☕"
+      : friendlyError(err, "Não consegui carregar o Cantinho. Verifique sua conexão e tente de novo.");
+  } finally {
+    state.cantinhoLoading = false;
+    renderCantinho();
+  }
+}
+function renderCantinho() {
+  var statusEl = $("#cantinhoStatus");
+  if (!statusEl) return;
+  var logged = !!state.user;
+  var gate = $("#cantinhoGate"), form = $("#cantinhoForm");
+  if (gate) gate.hidden = logged;
+  if (form) form.hidden = !logged;
+
+  if (state.cantinhoLoading && !state.cantinhoLoaded) {
+    statusEl.textContent = "Carregando o Cantinho…";
+    statusEl.hidden = false;
+    statusEl.classList.remove("error");
+  } else if (state.cantinhoError) {
+    statusEl.textContent = state.cantinhoError;
+    statusEl.hidden = false;
+    statusEl.classList.add("error");
+  } else {
+    statusEl.hidden = true;
+  }
+
+  var empty = $("#emptyCantinho");
+  empty.hidden = state.cantinhoLoading || !!state.cantinhoError || state.cantinho.length > 0;
+
+  $("#cantinhoGrid").innerHTML = state.cantinho.map(function (post) {
+    var when = post.createdAt ? new Date(post.createdAt) : null;
+    var whenText = when && !isNaN(when)
+      ? when.toLocaleDateString("pt-BR") + " às " +
+        when.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+      : "";
+    var mine = state.user && post.authorId === state.user.id;
+    return '<article class="cantinho-card">' +
+      '<img src="' + esc(photoUrl(post.imagePath)) + '" alt="Foto de café publicada no Cantinho" loading="lazy" onerror="this.remove()">' +
+      '<div class="cantinho-body">' +
+      (post.caption ? "<p>" + esc(post.caption) + "</p>" : "") +
+      '<div class="cantinho-meta"><strong>' + esc(post.name || "Anônimo") + "</strong>" +
+      (post.type ? "<span>" + esc(profileTypeLabel(post.type)) + "</span>" : "") +
+      (whenText ? "<span>" + esc(whenText) + "</span>" : "") +
+      (mine ? '<button type="button" class="ghost-btn remove" data-cantinho-remove="' +
+        esc(post.id) + '">Apagar</button>' : "") +
+      "</div></div></article>";
+  }).join("");
+  $all("[data-cantinho-remove]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      removeCantinho(b.getAttribute("data-cantinho-remove"), b);
+    });
+  });
+}
+async function onCantinho(ev) {
+  ev.preventDefault();
+  if (!state.user) { requireLogin("publicar no Cantinho do Café"); return; }
+  var f = ev.target;
+  var photo = f.photo && f.photo.files && f.photo.files[0] ? f.photo.files[0] : null;
+  var caption = f.caption.value.trim();
+  var bad = offensiveIn([caption]);
+  if (bad) { setStatus("#cantinhoFormStatus", bad, true); return; }
+  var photoProblem = validatePhoto(photo, true);
+  if (photoProblem) { setStatus("#cantinhoFormStatus", photoProblem, true); return; }
+
+  setBusy(f, true);
+  var uploadedPath = "";
+  try {
+    setStatus("#cantinhoFormStatus", "Enviando sua foto…");
+    uploadedPath = await uploadPhoto(photo, "cantinho");
+    setStatus("#cantinhoFormStatus", "Publicando no Cantinho…");
+    var res = await db.from("cantinho_posts").insert({
+      author_id: state.user.id,
+      caption: caption,
+      image_path: uploadedPath
+    }).select().single();
+    if (res.error) throw res.error;
+    state.cantinho.unshift({
+      id: res.data.id,
+      authorId: state.user.id,
+      name: displayName(),
+      type: state.profile ? state.profile.profile_type : "",
+      caption: res.data.caption || "",
+      imagePath: res.data.image_path || uploadedPath,
+      createdAt: res.data.created_at || new Date().toISOString()
+    });
+    state.cantinhoLoaded = true;
+    state.cantinhoError = "";
+    f.reset();
+    setStatus("#cantinhoFormStatus", "");
+    renderCantinho();
+    toast("Publicado no Cantinho do Café! ☕");
+  } catch (err) {
+    if (uploadedPath) await removePhoto(uploadedPath);
+    setStatus("#cantinhoFormStatus",
+      isMissingCantinho(err)
+        ? "O Cantinho do Café ainda está sendo preparado. Volte em breve! ☕"
+        : photoErrorMessage(err, "Não consegui publicar no Cantinho. Tente de novo."),
+      true);
+  } finally { setBusy(f, false); }
+}
+async function removeCantinho(id, btn) {
+  if (!state.user) { requireLogin("apagar sua publicação"); return; }
+  if (!window.confirm("Apagar esta publicação do Cantinho?")) return;
+  if (btn) btn.disabled = true;
+  var post = null;
+  state.cantinho.forEach(function (x) { if (x.id === id) post = x; });
+  try {
+    var res = await db.from("cantinho_posts").delete()
+      .eq("id", id).eq("author_id", state.user.id);
+    if (res.error) throw res.error;
+    state.cantinho = state.cantinho.filter(function (x) { return x.id !== id; });
+    renderCantinho();
+    toast("Publicação apagada.");
+    if (post && post.imagePath) removePhoto(post.imagePath);
+  } catch (err) {
+    toast(friendlyError(err, "Não consegui apagar essa publicação. Tente de novo."));
+    if (btn) btn.disabled = false;
+  }
 }
 
 /* ---------- Trajetória ---------- */
@@ -697,6 +1049,8 @@ async function onJourney(ev) {
   ev.preventDefault();
   if (!state.user) { requireLogin("registrar sua trajetória"); return; }
   var f = ev.target;
+  var badJourney = offensiveIn([f.title.value, f.description.value]);
+  if (badJourney) { setStatus("#journeyStatus", badJourney, true); return; }
   setBusy(f, true);
   setStatus("#journeyStatus", "Salvando na sua trajetória…");
   try {
@@ -734,6 +1088,8 @@ async function onProfile(ev) {
   ev.preventDefault();
   if (!state.user) { requireLogin("editar seu perfil"); return; }
   var f = ev.target;
+  var badProfile = offensiveIn([f.name.value, f.bio.value]);
+  if (badProfile) { setStatus("#profileStatus", badProfile, true); return; }
   setBusy(f, true);
   $("#profileSaved").hidden = true;
   setStatus("#profileStatus", "Salvando seu perfil…");
@@ -763,6 +1119,7 @@ function init() {
   renderAuthState();
   renderRecipes();
   renderJourney();
+  renderCantinho();
 
   $all(".nav-btn").forEach(function (b) {
     b.addEventListener("click", function () { showView(b.getAttribute("data-view")); });
@@ -773,6 +1130,7 @@ function init() {
   $("#onlyFavorites").addEventListener("change", renderRecipes);
   $("#backBtn").addEventListener("click", function () { showView("home"); });
   $("#publishForm").addEventListener("submit", onPublish);
+  $("#cantinhoForm").addEventListener("submit", onCantinho);
   $("#journeyForm").addEventListener("submit", onJourney);
   $("#profileForm").addEventListener("submit", onProfile);
   $("#loginForm").addEventListener("submit", onLogin);

@@ -157,15 +157,16 @@
       </div>
       <nav class="nav" aria-label="Navegação principal">
         <button data-view="home" class="nav-btn active">Receitas</button>
-        <button data-view="publish" class="nav-btn">Publicar receita</button>
-        <button data-view="journey" class="nav-btn">Minha trajetória</button>
+        <button data-view="cantinho" class="nav-btn">Cantinho do Café</button>
+        <button data-view="publish" class="nav-btn" data-auth-only hidden>Publicar receita</button>
+        <button data-view="journey" class="nav-btn" data-auth-only hidden>Minha trajetória</button>
         <button data-view="profile" class="nav-btn">Perfil</button>
       </nav>
       <div class="auth-box">
         <p id="authStatus">Verificando login…</p>
         <button id="authNavBtn" class="ghost-btn" type="button">Entrar / criar conta</button>
       </div>
-      <button id="themeToggle" class="ghost-btn" type="button">Tema escuro</button>
+      <button id="themeToggle" class="ghost-btn theme-btn" type="button" aria-label="Mudar para tema claro" title="Mudar para tema claro"></button>
     </aside>
 
     <main class="main">
@@ -176,7 +177,7 @@
             <h1>Receitas</h1>
             <p id="greeting">Explore as receitas clássicas e as publicadas pela comunidade.</p>
           </div>
-          <button class="ghost-btn theme-mobile" type="button" data-theme-toggle>Tema</button>
+          <button class="ghost-btn theme-btn theme-mobile" type="button" data-theme-toggle aria-label="Mudar para tema claro" title="Mudar para tema claro"></button>
         </header>
         <div class="toolbar">
           <input id="search" type="search" placeholder="Buscar receita ou método..." aria-label="Buscar receita">
@@ -213,6 +214,9 @@
           <label>Descrição curta <textarea name="description" rows="2" maxlength="240" placeholder="Como fica o resultado?"></textarea></label>
           <label>Ingredientes e proporções (um por linha)
             <textarea name="ingredients" rows="4" required placeholder="18 g de café&#10;36 g de água&#10;120 ml de leite"></textarea></label>
+          <label>Foto da receita (opcional)
+            <input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+            <small class="hint">Imagem de até 5 MB. Sem foto, o cartão mostra a arte com a inicial do nome.</small></label>
           <label>Passo a passo (um passo por linha)
             <textarea name="steps" rows="5" required placeholder="Moa o café...&#10;Extraia por 25–30 s..."></textarea></label>
           <button class="primary-btn" type="submit">Publicar receita</button>
@@ -239,6 +243,26 @@
         </form>
         <ol id="timeline" class="timeline"></ol>
         <p id="emptyTimeline" class="empty" hidden>Sua trajetória ainda está em branco. Adicione o primeiro marco acima.</p>
+      </section>
+
+      <!-- CANTINHO DO CAFÉ -->
+      <section id="view-cantinho" class="view">
+        <header class="page-head"><div><h1>Cantinho do Café</h1>
+        <p>O cantinho da comunidade: compartilhe sua experiência diária com café, com foto. Todo mundo pode ver; para publicar, precisa estar logado.</p></div></header>
+        <div id="cantinhoGate" class="card notice" hidden>
+          <p>Para publicar no Cantinho do Café, você precisa estar logado.</p>
+          <button class="primary-btn" type="button" data-go-auth>Entrar / criar conta</button>
+        </div>
+        <form id="cantinhoForm" class="card form" hidden>
+          <label>Foto do seu café <input name="photo" type="file" required accept="image/jpeg,image/png,image/webp,image/gif">
+            <small class="hint">Imagem obrigatória, de até 5 MB.</small></label>
+          <label>Legenda (opcional) <textarea name="caption" rows="2" maxlength="280" placeholder="Como foi seu café de hoje?"></textarea></label>
+          <button class="primary-btn" type="submit">Publicar no Cantinho</button>
+          <p id="cantinhoFormStatus" class="status" role="status" hidden></p>
+        </form>
+        <p id="cantinhoStatus" class="status" role="status">Carregando o Cantinho…</p>
+        <div id="cantinhoGrid" class="cantinho-grid"></div>
+        <p id="emptyCantinho" class="empty" hidden>O Cantinho ainda está vazio. Seja a primeira pessoa a publicar seu café do dia!</p>
       </section>
 
       <!-- PERFIL / CONTA -->
@@ -290,8 +314,9 @@
 
     <nav class="bottom-nav" aria-label="Navegação principal">
       <button data-view="home" class="nav-btn active">Receitas</button>
-      <button data-view="publish" class="nav-btn">Publicar</button>
-      <button data-view="journey" class="nav-btn">Trajetória</button>
+      <button data-view="cantinho" class="nav-btn">Cantinho</button>
+      <button data-view="publish" class="nav-btn" data-auth-only hidden>Publicar</button>
+      <button data-view="journey" class="nav-btn" data-auth-only hidden>Trajetória</button>
       <button data-view="profile" class="nav-btn">Perfil</button>
     </nav>
   </div>
