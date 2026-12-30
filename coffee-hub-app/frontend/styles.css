@@ -43,51 +43,169 @@ h1, .brand strong, .splash-name, .recipe-body h3, .detail-head h1, .card h2, .ti
 h1 { margin: 0 0 4px; font-size: 1.85rem; }
 p { color: var(--muted); }
 
-/* ---------- Animação de entrada ---------- */
+/* ---------- Animação de entrada 2.5D ---------- */
 #splash {
-  position: fixed; inset: 0; z-index: 50; cursor: pointer;
+  position: fixed; inset: 0; z-index: 50; cursor: pointer; overflow: hidden;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 10px; background: var(--bg);
-  transition: opacity .45s ease;
+  gap: 6px; background: var(--bg);
+  transition: opacity .5s ease;
 }
 #splash.done { opacity: 0; pointer-events: none; }
-.splash-cup { width: min(220px, 60vw); height: auto; }
-.cup-body, .cup-handle, .saucer {
-  stroke: var(--accent); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round;
+.splash-stage { perspective: 720px; }
+.splash-cup {
+  width: min(300px, 78vw); height: auto; overflow: visible;
+  transform-origin: 50% 72%;
+  animation: scene-in 1.4s cubic-bezier(.22, .9, .28, 1) both;
 }
-.coffee-fill {
-  fill: var(--coffee);
-  transform: translateY(96px);
-  animation: fill-up 1.5s ease forwards .25s;
+@keyframes scene-in {
+  from { opacity: 0; transform: rotateX(16deg) translateY(26px) scale(.92); }
+  to { opacity: 1; transform: rotateX(0deg) translateY(0) scale(1); }
 }
-@keyframes fill-up { to { transform: translateY(14px); } }
+.splash-glow { animation: glow-pulse 4.4s ease-in-out both; }
+@keyframes glow-pulse {
+  0% { opacity: 0; } 35% { opacity: 1; } 100% { opacity: .8; }
+}
+/* grãos flutuando: camadas de fundo desfocadas, frente nítidas (parallax) */
+.bean ellipse { fill: #6b4026; }
+.bean path { stroke: #3a2010; stroke-width: 2.2; stroke-linecap: round; }
+.bean-far { opacity: .45; }
+.bean-1 { animation: bean-drift 4.8s ease-in-out infinite alternate; }
+.bean-2 { animation: bean-drift 5.6s ease-in-out -.8s infinite alternate-reverse; }
+.bean-3 { opacity: .8; animation: bean-drift 4.2s ease-in-out -.4s infinite alternate; }
+.bean-4 { opacity: .75; animation: bean-drift 5.2s ease-in-out -1.2s infinite alternate-reverse; }
+@keyframes bean-drift {
+  from { transform: translateY(5px); }
+  to { transform: translateY(-7px); }
+}
+/* xícara flutua de leve depois de encher; sombra acompanha */
+.cup-scene {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  animation: cup-bob 3.6s ease-in-out 2.5s infinite alternate;
+}
+@keyframes cup-bob {
+  from { transform: translateY(0); }
+  to { transform: translateY(-4px); }
+}
+.cup-shadow {
+  fill: rgba(0, 0, 0, .38);
+  transform-box: fill-box; transform-origin: center;
+  animation: shadow-breathe 3.6s ease-in-out 2.5s infinite alternate;
+}
+@keyframes shadow-breathe {
+  from { transform: scaleX(1); opacity: .9; }
+  to { transform: scaleX(.94); opacity: .7; }
+}
+.saucer { fill: #e9cfae; stroke: var(--accent); stroke-width: 3; }
+.saucer-inner { fill: #d9b98c; opacity: .8; }
+.cup-handle { stroke: #b98a5c; stroke-width: 13; stroke-linecap: round; }
+.cup-handle-light { stroke: #f2ddc0; stroke-width: 4; stroke-linecap: round; opacity: .85; }
+.cup-body { fill: url(#cupGrad); }
+.cup-outline { stroke: var(--accent); stroke-width: 4; stroke-linejoin: round; }
+.cup-shade { fill: rgba(58, 32, 16, .20); }
+.cup-gloss { fill: rgba(255, 250, 240, .34); }
+/* café subindo com onda andando na superfície */
+.coffee-rise {
+  transform: translateY(86px);
+  animation: fill-up 2.1s cubic-bezier(.45, .05, .25, 1) .45s forwards;
+}
+@keyframes fill-up { to { transform: translateY(0); } }
+.coffee-wave {
+  fill: url(#coffeeGrad);
+  animation: wave-slide 1.35s linear infinite;
+}
+@keyframes wave-slide {
+  from { transform: translateX(0); }
+  to { transform: translateX(-40px); }
+}
+/* fio de café despejando */
+.pour-stream {
+  fill: url(#streamGrad);
+  transform-box: fill-box; transform-origin: 50% 0;
+  animation: pour 2.55s cubic-bezier(.4, 0, .3, 1) .25s both;
+}
+@keyframes pour {
+  0% { transform: scaleY(0); opacity: 0; }
+  14% { transform: scaleY(1); opacity: 1; }
+  82% { transform: scaleY(1); opacity: 1; }
+  100% { transform: scaleY(1) scaleX(.4); opacity: 0; }
+}
+.pour-drop { fill: #8a5527; opacity: 0; }
+.drop-1 { animation: drop-fall .8s ease-in .8s 3; }
+.drop-2 { animation: drop-fall .8s ease-in 1.15s 3; }
+@keyframes drop-fall {
+  0% { transform: translateY(0); opacity: 0; }
+  25% { opacity: 1; }
+  100% { transform: translateY(58px); opacity: 0; }
+}
+/* borda e superfície em perspectiva */
+.cup-rim { fill: #f3e2c8; stroke: var(--accent); stroke-width: 3.5; }
+.coffee-surface {
+  fill: url(#cremaGrad);
+  transform-box: fill-box; transform-origin: center;
+  animation: surface-in 2.1s cubic-bezier(.45, .05, .25, 1) .45s both;
+}
+@keyframes surface-in {
+  from { transform: scale(.55); opacity: .25; }
+  to { transform: scale(1); opacity: 1; }
+}
+.ripple {
+  stroke: #e8c491; stroke-width: 1.8; opacity: 0;
+  transform-box: fill-box; transform-origin: center;
+}
+.ripple-1 { animation: ripple-out 1.4s ease-out .8s 2; }
+.ripple-2 { animation: ripple-out 1.4s ease-out 1.3s 2; }
+.ripple-3 { animation: ripple-out 1.4s ease-out 1.8s 1; }
+@keyframes ripple-out {
+  0% { transform: scale(.4); opacity: .85; }
+  100% { transform: scale(3.4); opacity: 0; }
+}
+.surface-gloss { fill: rgba(255, 244, 220, .20); }
+/* folha de latte art achatada sobre a superfície */
+.latte-leaf {
+  transform: translate(125px, 78px) scale(1, .5) translate(-125px, -78px);
+}
 .latte-leaf path {
-  stroke: #f3e3cf; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
-  stroke-dasharray: 220; stroke-dashoffset: 220;
-  animation: draw-leaf 1.1s ease forwards 1.35s;
+  stroke: #f7ead2; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 240; stroke-dashoffset: 240;
+  animation: draw-leaf 1.7s cubic-bezier(.5, 0, .3, 1) 2.15s forwards;
 }
-.latte-leaf .leaf-vein { stroke-width: 3; animation-delay: 1.6s; }
+.latte-leaf .leaf-vein { stroke-width: 3.6; animation-delay: 2.55s; }
 @keyframes draw-leaf { to { stroke-dashoffset: 0; } }
+/* vapor suave, balançando */
 .steam {
-  stroke: var(--muted); stroke-width: 4; stroke-linecap: round; opacity: 0;
-  animation: steam-up 1.6s ease forwards 1.7s;
+  stroke: var(--muted); stroke-width: 5; stroke-linecap: round; opacity: 0;
+  animation: steam-up 3.1s ease-in-out 2.9s infinite;
 }
-.steam-2 { animation-delay: 1.85s; } .steam-3 { animation-delay: 2s; }
+.steam-2 { animation-delay: 3.25s; } .steam-3 { animation-delay: 3.6s; }
 @keyframes steam-up {
-  0% { opacity: 0; transform: translateY(6px); }
-  40% { opacity: .7; }
-  100% { opacity: 0; transform: translateY(-6px); }
+  0% { opacity: 0; transform: translate(0, 8px); }
+  35% { opacity: .55; }
+  70% { opacity: .35; transform: translate(3px, -6px); }
+  100% { opacity: 0; transform: translate(-2px, -14px); }
 }
 .splash-name {
-  font-size: 2.1rem; font-weight: 700; letter-spacing: .04em;
+  font-size: 2.1rem; font-weight: 700;
   padding: 6px 26px; border-top: 3px double var(--accent-2);
   border-bottom: 3px double var(--accent-2);
+  animation: name-in 1.35s cubic-bezier(.22, .9, .28, 1) 2.3s both;
 }
-.splash-hint { color: var(--muted); font-size: .78rem; letter-spacing: .22em; text-transform: uppercase; }
+@keyframes name-in {
+  from { opacity: 0; transform: translateY(14px); letter-spacing: .3em; }
+  to { opacity: 1; transform: translateY(0); letter-spacing: .04em; }
+}
+.splash-hint {
+  color: var(--muted); font-size: .78rem; letter-spacing: .22em; text-transform: uppercase;
+  animation: hint-in 1s ease 3.2s both;
+}
+@keyframes hint-in { from { opacity: 0; } to { opacity: .75; } }
 @media (prefers-reduced-motion: reduce) {
-  .coffee-fill, .latte-leaf path, .steam { animation: none; }
-  .coffee-fill { transform: translateY(14px); }
+  .splash-cup, .cup-scene, .cup-shadow, .bean, .splash-glow, .coffee-rise,
+  .coffee-wave, .pour-stream, .pour-drop, .coffee-surface, .ripple,
+  .latte-leaf path, .steam, .splash-name, .splash-hint { animation: none; }
+  .coffee-rise { transform: translateY(0); }
+  .pour-stream, .pour-drop, .ripple { opacity: 0; }
   .latte-leaf path { stroke-dashoffset: 0; }
+  .splash-name, .splash-hint { opacity: 1; }
 }
 
 /* ---------- Layout do app ---------- */

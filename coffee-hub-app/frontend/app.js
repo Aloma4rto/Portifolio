@@ -798,6 +798,6 @@ function init() {
   splash.addEventListener("click", finishSplash);
   splash.addEventListener("keydown", finishSplash);
   var reduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  setTimeout(finishSplash, reduced ? 150 : 2900);
+  setTimeout(finishSplash, reduced ? 150 : 4400);
 }
 document.addEventListener("DOMContentLoaded", init);

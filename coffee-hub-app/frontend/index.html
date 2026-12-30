@@ -25,36 +25,123 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- Animação de entrada: xícara enchendo + folha de latte art -->
+  <!-- Animação de entrada 2.5D: camadas com profundidade, café despejando,
+       superfície com onda e folha de latte art sobre a crema -->
   <div id="splash" role="button" aria-label="Pular animação de entrada" tabindex="0">
-    <svg class="splash-cup" viewBox="0 0 200 170" aria-hidden="true">
+    <div class="splash-stage">
+    <svg class="splash-cup" viewBox="0 0 260 224" aria-hidden="true">
       <defs>
         <clipPath id="cupClip">
-          <path d="M35 55 L165 55 L155 135 Q153 150 138 150 L62 150 Q47 150 45 135 Z"/>
+          <path d="M45 78 L205 78 L192 164 Q189 184 166 184 L84 184 Q61 184 58 164 Z"/>
         </clipPath>
+        <linearGradient id="cupGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#f7e8d2"/>
+          <stop offset=".38" stop-color="#e9cfae"/>
+          <stop offset=".72" stop-color="#c9a173"/>
+          <stop offset="1" stop-color="#9a6b40"/>
+        </linearGradient>
+        <linearGradient id="coffeeGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#8a5527"/>
+          <stop offset=".35" stop-color="#5f3719"/>
+          <stop offset="1" stop-color="#3a2010"/>
+        </linearGradient>
+        <radialGradient id="cremaGrad" cx=".5" cy=".42" r=".75">
+          <stop offset="0" stop-color="#b57e42"/>
+          <stop offset=".55" stop-color="#7c4c22"/>
+          <stop offset="1" stop-color="#4a2a12"/>
+        </radialGradient>
+        <linearGradient id="streamGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#6b4020"/>
+          <stop offset=".5" stop-color="#a06a35"/>
+          <stop offset="1" stop-color="#54300f"/>
+        </linearGradient>
+        <radialGradient id="glowGrad" cx=".5" cy=".5" r=".5">
+          <stop offset="0" stop-color="#d9a441" stop-opacity=".34"/>
+          <stop offset="1" stop-color="#d9a441" stop-opacity="0"/>
+        </radialGradient>
+        <filter id="softBlur" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="3.2"/>
+        </filter>
+        <filter id="steamBlur" x="-60%" y="-20%" width="220%" height="140%">
+          <feGaussianBlur stdDeviation="2.4"/>
+        </filter>
       </defs>
-      <!-- vapor -->
-      <path class="steam steam-1" d="M78 38 q-6 -10 0 -20 q6 -10 0 -18" fill="none"/>
-      <path class="steam steam-2" d="M104 38 q-6 -10 0 -20 q6 -10 0 -18" fill="none"/>
-      <path class="steam steam-3" d="M130 38 q-6 -10 0 -20 q6 -10 0 -18" fill="none"/>
-      <!-- café subindo -->
-      <g clip-path="url(#cupClip)">
-        <rect class="coffee-fill" x="30" y="55" width="140" height="100"/>
-        <!-- folha de latte art -->
+
+      <!-- fundo: brilho quente + grãos flutuando em camadas (parallax) -->
+      <ellipse class="splash-glow" cx="125" cy="118" rx="118" ry="96" fill="url(#glowGrad)"/>
+      <g class="bean bean-far bean-1" filter="url(#softBlur)">
+        <ellipse cx="34" cy="52" rx="7" ry="10" transform="rotate(-24 34 52)"/>
+        <path d="M30 44 q7 8 1 17" fill="none"/>
+      </g>
+      <g class="bean bean-far bean-2" filter="url(#softBlur)">
+        <ellipse cx="228" cy="40" rx="6" ry="9" transform="rotate(28 228 40)"/>
+        <path d="M225 33 q6 7 1 15" fill="none"/>
+      </g>
+      <g class="bean bean-3">
+        <ellipse cx="24" cy="150" rx="8" ry="11" transform="rotate(18 24 150)"/>
+        <path d="M20 141 q8 9 1 19" fill="none"/>
+      </g>
+      <g class="bean bean-4">
+        <ellipse cx="240" cy="142" rx="7" ry="10" transform="rotate(-30 240 142)"/>
+        <path d="M236 134 q7 8 1 17" fill="none"/>
+      </g>
+
+      <g class="cup-scene">
+        <!-- sombra no chão/pires -->
+        <ellipse class="cup-shadow" cx="125" cy="204" rx="92" ry="13"/>
+        <!-- pires em perspectiva -->
+        <ellipse class="saucer" cx="125" cy="194" rx="90" ry="15"/>
+        <ellipse class="saucer-inner" cx="125" cy="192" rx="58" ry="9"/>
+
+        <!-- alça atrás do corpo -->
+        <path class="cup-handle" d="M200 96 q44 2 42 30 q-2 26 -44 26" fill="none"/>
+        <path class="cup-handle-light" d="M202 100 q36 3 35 25" fill="none"/>
+
+        <!-- corpo da xícara com sombreamento lateral -->
+        <path class="cup-body" d="M45 78 L205 78 L192 164 Q189 184 166 184 L84 184 Q61 184 58 164 Z"/>
+
+        <!-- café subindo dentro da xícara, com onda na superfície -->
+        <g clip-path="url(#cupClip)">
+          <g class="coffee-rise">
+            <path class="coffee-wave" d="M-80 96 q10 -7 20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 t20 0 L240 196 L-80 196 Z"/>
+          </g>
+          <path class="cup-shade" d="M168 78 L205 78 L192 164 Q189 184 166 184 L150 184 Q172 130 168 78 Z"/>
+          <path class="cup-gloss" d="M62 88 Q58 130 66 168 Q70 178 78 180 Q68 132 74 88 Z"/>
+        </g>
+        <path class="cup-outline" d="M45 78 L205 78 L192 164 Q189 184 166 184 L84 184 Q61 184 58 164 Z" fill="none"/>
+
+        <!-- fio de café despejando -->
+        <path class="pour-stream" d="M122 -4 C124 26 123 52 124.5 78 L129.5 78 C129 50 130 24 132 -4 Z"/>
+        <circle class="pour-drop drop-1" cx="127" cy="18" r="2.6"/>
+        <circle class="pour-drop drop-2" cx="126" cy="6" r="2"/>
+
+        <!-- borda + superfície do café (elipse em perspectiva) -->
+        <ellipse class="cup-rim" cx="125" cy="78" rx="80" ry="16"/>
+        <ellipse class="coffee-surface" cx="125" cy="78" rx="73" ry="13.5"/>
+        <ellipse class="ripple ripple-1" cx="127" cy="78" rx="16" ry="3.4" fill="none"/>
+        <ellipse class="ripple ripple-2" cx="127" cy="78" rx="16" ry="3.4" fill="none"/>
+        <ellipse class="ripple ripple-3" cx="127" cy="78" rx="16" ry="3.4" fill="none"/>
+
+        <!-- folha de latte art achatada na perspectiva da superfície -->
         <g class="latte-leaf" fill="none">
-          <path class="leaf-outline" d="M100 128 C78 112 74 88 100 66 C126 88 122 112 100 128 Z"/>
-          <path class="leaf-vein" d="M100 126 L100 70"/>
-          <path class="leaf-vein" d="M100 108 L86 96"/>
-          <path class="leaf-vein" d="M100 108 L114 96"/>
-          <path class="leaf-vein" d="M100 92 L88 82"/>
-          <path class="leaf-vein" d="M100 92 L112 82"/>
+          <path class="leaf-outline" d="M125 104 C104 90 100 64 125 44 C150 64 146 90 125 104 Z"/>
+          <path class="leaf-vein" d="M125 101 L125 48"/>
+          <path class="leaf-vein" d="M125 88 L111 76"/>
+          <path class="leaf-vein" d="M125 88 L139 76"/>
+          <path class="leaf-vein" d="M125 72 L114 62"/>
+          <path class="leaf-vein" d="M125 72 L136 62"/>
+        </g>
+        <ellipse class="surface-gloss" cx="92" cy="72" rx="26" ry="4.5"/>
+
+        <!-- vapor suave subindo -->
+        <g filter="url(#steamBlur)">
+          <path class="steam steam-1" d="M92 62 q-7 -11 0 -22 q7 -11 0 -22" fill="none"/>
+          <path class="steam steam-2" d="M125 60 q-7 -12 0 -24 q7 -12 0 -24" fill="none"/>
+          <path class="steam steam-3" d="M158 62 q-7 -11 0 -22 q7 -11 0 -22" fill="none"/>
         </g>
       </g>
-      <!-- xícara -->
-      <path class="cup-body" d="M35 55 L165 55 L155 135 Q153 150 138 150 L62 150 Q47 150 45 135 Z" fill="none"/>
-      <path class="cup-handle" d="M165 72 q34 4 30 28 q-4 22 -34 20" fill="none"/>
-      <line class="saucer" x1="28" y1="162" x2="172" y2="162"/>
     </svg>
+    </div>
     <div class="splash-name">Coffee Hub</div>
     <div class="splash-hint">toque para pular</div>
   </div>
