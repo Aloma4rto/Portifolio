@@ -288,7 +288,8 @@
               <select name="type"><option value="barista">Barista</option><option value="consumidor">Consumidor / amante de café</option></select>
             </label>
             <label>E-mail <input name="email" type="email" required autocomplete="email" placeholder="voce@exemplo.com"></label>
-            <label>Senha <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha (mín. 6 caracteres)"></label>
+            <label>Senha <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha com letras e números">
+              <span class="hint">Mínimo de 6 caracteres, com pelo menos uma letra e um número.</span></label>
             <button class="primary-btn" type="submit">Criar conta</button>
           </form>
           <p id="authMessage" class="status" role="status" hidden></p>

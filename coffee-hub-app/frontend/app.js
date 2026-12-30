@@ -102,12 +102,44 @@ function friendlyError(err, fallback) {
   if (/invalid login credentials/i.test(m)) return "E-mail ou senha incorretos. Confira e tente de novo.";
   if (/email not confirmed/i.test(m)) return "Seu e-mail ainda não foi confirmado. Abra a mensagem de confirmação que enviamos e depois entre aqui.";
   if (/already registered|already exists/i.test(m)) return "Já existe uma conta com esse e-mail. Tente entrar em vez de criar conta.";
-  if (/password.*(short|weak|at least)/i.test(m)) return "Senha muito curta ou fraca. Use pelo menos 6 caracteres.";
+  if (/password.*(short|weak|at least|character)/i.test(m)) return "Senha fraca. Use pelo menos 6 caracteres, com letras e números.";
+  if (/invalid.*email|email.*invalid/i.test(m)) return "Esse e-mail não parece válido. Confira se digitou certinho (ex.: voce@exemplo.com).";
   if (/rate limit|too many/i.test(m)) return "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.";
   if (/ofensiva/i.test(m)) return OFFENSIVE_MESSAGE;
   if (/failed to fetch|network/i.test(m)) return "Falha de conexão. Verifique sua internet e tente de novo.";
   return fallback || "Algo deu errado. Tente de novo em instantes.";
 }
+/* ---------- Validação de e-mail e senha ----------
+   E-mail: formato válido (algo@dominio.extensão), sem espaços nem
+   pontos duplicados. Senha (cadastro): mínimo 6 caracteres, com
+   pelo menos uma letra e um número. No login só o formato do
+   e-mail é conferido, para não travar contas antigas. */
+function isValidEmail(email) {
+  var e = String(email == null ? "" : email).trim();
+  if (!e || e.length > 254 || /\s/.test(e)) return false;
+  var parts = e.split("@");
+  if (parts.length !== 2) return false;
+  var local = parts[0], domain = parts[1];
+  if (!local || local.length > 64) return false;
+  if (/^\.|\.$|\.\./.test(local)) return false;
+  if (!/^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.-]+$/.test(local)) return false;
+  if (!/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$/.test(domain)) return false;
+  var labels = domain.split(".");
+  for (var i = 0; i < labels.length; i++) {
+    if (!labels[i] || /^-|-$/.test(labels[i])) return false;
+  }
+  return /^[A-Za-z]{2,}$/.test(labels[labels.length - 1]);
+}
+function passwordProblem(password) {
+  var p = String(password == null ? "" : password);
+  if (p.length < 6) return "A senha precisa ter pelo menos 6 caracteres, com letras e números.";
+  if (!/[A-Za-zÀ-ÖØ-öø-ÿ]/.test(p)) return "A senha precisa conter pelo menos uma letra.";
+  if (!/[0-9]/.test(p)) return "A senha precisa conter pelo menos um número.";
+  return "";
+}
+var INVALID_EMAIL_MESSAGE =
+  "Esse e-mail não parece válido. Confira se digitou certinho (ex.: voce@exemplo.com).";
+
 /* ---------- Filtro de palavras ofensivas ----------
    Primeira barreira, no cliente, para avisar na hora. A garantia de
    verdade é o trigger no banco (mesma lista), que barra mesmo quem
@@ -443,6 +475,11 @@ async function onLogin(ev) {
   ev.preventDefault();
   if (!db) { setStatus("#authMessage", dbError, true); return; }
   var f = ev.target;
+  if (!isValidEmail(f.email.value)) {
+    setStatus("#authMessage", INVALID_EMAIL_MESSAGE, true);
+    f.email.focus();
+    return;
+  }
   setBusy(f, true); setStatus("#authMessage", "Entrando…");
   try {
     var res = await db.auth.signInWithPassword({
@@ -463,6 +500,17 @@ async function onSignup(ev) {
   ev.preventDefault();
   if (!db) { setStatus("#authMessage", dbError, true); return; }
   var f = ev.target;
+  if (!isValidEmail(f.email.value)) {
+    setStatus("#authMessage", INVALID_EMAIL_MESSAGE, true);
+    f.email.focus();
+    return;
+  }
+  var badPassword = passwordProblem(f.password.value);
+  if (badPassword) {
+    setStatus("#authMessage", badPassword, true);
+    f.password.focus();
+    return;
+  }
   var badName = offensiveIn([f.name.value]);
   if (badName) { setStatus("#authMessage", badName, true); return; }
   setBusy(f, true); setStatus("#authMessage", "Criando sua conta…");
@@ -1135,6 +1183,19 @@ function init() {
   $("#profileForm").addEventListener("submit", onProfile);
   $("#loginForm").addEventListener("submit", onLogin);
   $("#signupForm").addEventListener("submit", onSignup);
+  $all("#loginForm input[name=email], #signupForm input[name=email]").forEach(function (input) {
+    input.addEventListener("input", function () {
+      input.setCustomValidity(
+        !input.value || isValidEmail(input.value) ? "" : INVALID_EMAIL_MESSAGE);
+    });
+  });
+  var signupPassword = $("#signupForm input[name=password]");
+  if (signupPassword) {
+    signupPassword.addEventListener("input", function () {
+      signupPassword.setCustomValidity(
+        !signupPassword.value ? "" : passwordProblem(signupPassword.value));
+    });
+  }
   $("#logoutBtn").addEventListener("click", onLogout);
   $("#authNavBtn").addEventListener("click", goAuth);
   $all("[data-auth-tab]").forEach(function (b) {
