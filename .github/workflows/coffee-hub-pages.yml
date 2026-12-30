@@ -1,0 +1,41 @@
+# Publica o Coffee Hub Web no GitHub Pages.
+# Este arquivo vai na RAIZ do repositório Portifolio, em
+# .github/workflows/coffee-hub-pages.yml, e publica somente a pasta
+# coffee-hub-app/frontend (site estático, sem build).
+name: Coffee Hub Pages
+
+on:
+  push:
+    branches: [main, master]
+    paths:
+      - "coffee-hub-app/frontend/**"
+      - ".github/workflows/coffee-hub-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Baixar o repositório
+        uses: actions/checkout@v4
+      - name: Configurar o GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Enviar a pasta do site
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: coffee-hub-app/frontend
+      - name: Publicar
+        id: deployment
+        uses: actions/deploy-pages@v4
