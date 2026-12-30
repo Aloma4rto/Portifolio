@@ -1,9 +1,11 @@
 # Coffee Hub — site web + aplicativo desktop Linux
 
 Hub digital para **baristas e amantes de café**: receitas clássicas com
-proporções e passo a passo, publicação de receita própria, opiniões com
-nota de 1 a 5, favoritos, trajetória em linha do tempo e perfil de
-barista ou consumidor (mesmas permissões para os dois).
+proporções e passo a passo e foto de cada uma, publicação de receita
+própria (com foto opcional), opiniões com nota de 1 a 5, favoritos,
+trajetória em linha do tempo, o **Cantinho do Café** (feed de fotos da
+experiência diária com café) e perfil de barista ou consumidor
+(mesmas permissões para os dois).
 
 Ao abrir, uma animação simples mostra a xícara enchendo de café e a
 folha de latte art se desenhando (toque/clique para pular). A estética é **clássica, de cafeteria antiga (anos 50–80)**: o **tema
@@ -25,12 +27,12 @@ coffee-hub-app/
 │   ├── app.js       # telas + acesso ao Supabase (login e dados)
 │   ├── config.js    # URL + chave publishable (pública) do Supabase
 │   ├── config.example.js  # formato da config, com placeholders
-│   └── assets/      # ícone
+│   └── assets/      # ícone + fotos das receitas clássicas (recipes/, fontes em FONTES.md)
 ├── web/             # como rodar/publicar a versão web (serve o frontend)
 ├── desktop-linux/   # aplicativo Linux Mint/Cinnamon (Electron)
 │   └── electron/main.cjs  # a janela do app
 ├── backend/         # Supabase como backend (sem servidor próprio)
-├── database/        # schema.sql + seed.sql aplicados no Supabase
+├── database/        # schema.sql (estado final) + seed.sql + migrations
 ├── docs/            # plano do banco de dados e documentação
 ├── resources/       # ícones do aplicativo (PNG)
 ├── .github/workflows/  # gerar .deb/AppImage na nuvem (GitHub Actions)
@@ -55,7 +57,7 @@ prontos. Depois:
 
 - **`.deb` (recomendado):** dois cliques → **Instalar pacote** →
   procure **Coffee Hub** no menu do Cinnamon. Pelo terminal:
-  `sudo apt install ./coffee-hub_1.2.0_amd64.deb`
+  `sudo apt install ./coffee-hub_1.3.0_amd64.deb`
 - **AppImage (portátil):** permita executar como programa
   (Propriedades → Permissões) e dê dois cliques.
 
@@ -75,5 +77,14 @@ repositório → baixe o artefato `coffee-hub-linux`.
 - **Segurança**: no código vai apenas a chave *publishable*, que é
   pública por desenho; quem protege os dados são o login e as regras
   RLS no banco. Chave secreta e senha do banco nunca vão para o GitHub.
-- Próximos passos: publicar o site (GitHub Pages), testar com duas
-  contas e, depois, a versão mobile.
+- **Versão 1.3.0 (local, aguardando publicação)**: cartões de receita
+  menores com foto (a foto substitui a letra; foto também no detalhe),
+  "Publicar receita" e "Minha trajetória" só aparecem para quem está
+  logado, botão de tema só com ícone (sol/lua), novo **Cantinho do
+  Café** com foto + legenda e **filtro de palavras ofensivas** no
+  cliente e no banco. Para valer no site, falta aplicar
+  `database/migration-2026-12-29-cantinho.sql` no Supabase (cria a
+  tabela do Cantinho, o bucket de fotos `fotos`, a coluna de foto da
+  receita e os triggers do filtro) e publicar o frontend atualizado.
+- Próximos passos: aplicar a migration, publicar a 1.3.0, testar com
+  duas contas e, depois, a versão mobile.
