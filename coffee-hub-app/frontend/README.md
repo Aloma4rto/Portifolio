@@ -8,10 +8,11 @@ aplicativo Linux.
   Perfil/conta) e a animação de entrada da xícara com latte art.
   Carrega a biblioteca oficial `@supabase/supabase-js` via CDN, com
   versão fixa (2.121.0), antes do `config.js` e do `app.js`.
-- `styles.css` — estética clássica de cafeteria antiga (anos 50–80),
-  **tema escuro preto/marrom por padrão** (o claro fica no botão de
-  tema) e as animações de fluidez. Para mudar cores, mexa nas
-  variáveis no topo do arquivo.
+- `styles.css` — caderno de cafeteria antiga editado como revista
+  contemporânea: fundo chapado, filetes simples, foto maior e
+  borda dupla só como assinatura. **Tema escuro preto/marrom por
+  padrão** (o claro fica no botão de tema). Para mudar cores, mexa
+  nas variáveis no topo do arquivo.
 - `app.js` — interface + integração com o Supabase (login, receitas,
   opiniões, favoritos, trajetória e perfil). O tema continua local
   (`localStorage`); os demais dados vêm do banco online.
@@ -44,20 +45,24 @@ aplicativo Linux.
   senha”. O código dessas telas continua preparado para quando o
   SMTP for configurado/testado e as flags forem ligadas junto do
   Supabase.
-- **1.4.0 local (ainda não publicada)**: Turnstile configurável
-  (desligado sem site key), fotos reprocessadas sem EXIF (original
-  até 5 MB; upload JPG/PNG/WebP até 3 MB, maior dimensão 1600px;
-  GIF não é aceito), foto de usuário validada como caminho próprio
-  e payload de receita limitado no cliente e no banco.
-- **Trio de APIs local (ainda não publicado)**: cadastro e nova
-  senha consultam o Pwned Passwords enviando só 5 caracteres do
-  hash SHA-1; senha vazada é barrada. Se a consulta falhar, o
-  fluxo segue apenas com a regra local e avisa discretamente
-  (fail-open documentado para o Juiz). Na home, “Café do dia”
-  usa UF/cidades do IBGE, feriados da BrasilAPI e clima do
-  Open-Meteo, com atribuição visível, cache local com TTL e
-  cidade manual como fallback. Sem geolocalização silenciosa e
-  sem salvar coordenada precisa.
+- **1.4.0 publicada/aplicada**: Turnstile configurável (desligado
+  sem site key), fotos reprocessadas sem EXIF (original até 5 MB;
+  upload JPG/PNG/WebP até 3 MB, maior dimensão 1600px; GIF não é
+  aceito), foto de usuário validada como caminho próprio, payload
+  limitado e anti-spam no banco.
+- **Trio de APIs publicado**: cadastro e nova senha consultam o
+  Pwned Passwords enviando só 5 caracteres do hash SHA-1; senha
+  vazada é barrada. Se a consulta falhar, o fluxo segue apenas com
+  a regra local e avisa discretamente (fail-open aprovado pelo
+  Juiz). Na home, “Café do dia” usa UF/cidades do IBGE, feriados
+  da BrasilAPI e clima do Open-Meteo, com atribuição visível,
+  cache local com TTL e cidade manual como fallback. Sem
+  geolocalização silenciosa e sem salvar coordenada precisa.
+- **1.5.0 local (aguardando publicação)**: quick wins de design
+  aprovados — menos gradiente/textura/sombra/tags, foto 4:3 maior,
+  metadados em linha, paleta sem teal, botões em caixa normal,
+  microcopy brasileira, compositor do Cantinho recolhido e Auth
+  simples. Sidebar continua; masthead é fase estrutural separada.
 
 ## Rodar localmente
 

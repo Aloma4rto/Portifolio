@@ -20,7 +20,7 @@
      tabelas — ver database/schema.sql. A chave em config.js é a
      publishable, pública por desenho; nunca coloque chave
      secret/service_role nem senha de banco neste código.
-   - Segurança 1.4.0 (local, ainda não publicada): código de reenvio
+   - Segurança 1.4.0 publicada/aplicada; design 1.5.0 local: código de reenvio
      de confirmação e recuperação preparado, mas DESLIGADO por
      config.js enquanto Brevo/SMTP estiver pausado; Turnstile
      configurável desligado sem site key; fotos reprocessadas sem
@@ -1609,10 +1609,10 @@ function renderRecipes() {
       "</div>" +
       '<div class="recipe-body"><h3>' + esc(r.title) + "</h3><p>" + esc(r.description) + "</p>" +
       '<p class="author-line">' + esc(authorLine(r)) + "</p>" +
-      '<div class="meta"><span class="tag">' + esc(r.method) + '</span>' +
-      (r.time ? '<span class="tag">' + esc(r.time) + "</span>" : "") +
-      '<span class="tag">' + esc(r.difficulty) + "</span>" +
-      (avg ? '<span class="tag">★ ' + avg + "</span>" : "") +
+      '<div class="meta"><span>' + esc(r.method) + '</span>' +
+      (r.time ? '<span>' + esc(r.time) + "</span>" : "") +
+      '<span>' + esc(r.difficulty) + "</span>" +
+      (avg ? '<span>★ ' + avg + "</span>" : "") +
       (isFavorite(r.id) ? '<span class="fav">♥ favorito</span>' : "") +
       "</div></div></button>";
   }).join("");
@@ -1622,8 +1622,8 @@ function renderRecipes() {
 
   var name = displayName();
   $("#greeting").textContent = state.user
-    ? "Olá" + (name ? ", " + name : "") + "! Explore as receitas clássicas e as da comunidade — e publique a sua."
-    : "Explore as receitas clássicas e as publicadas pela comunidade. Entre para publicar, opinar e favoritar.";
+    ? "Olá" + (name ? ", " + name : "") + ". Receitas pra fazer sem pressa — e sem fingir que acertou de primeira."
+    : "Receitas pra fazer sem pressa — e sem fingir que acertou de primeira.";
 }
 
 function starsText(n) {
@@ -1676,12 +1676,12 @@ function openRecipe(id, keepRating) {
       ? '<figure class="detail-photo"><img src="' + esc(detailImg) +
         '" alt="Foto da receita ' + esc(r.title) + '" onerror="this.parentNode.remove()"></figure>'
       : "") +
-    '<div class="detail-head"><h1>' + esc(r.title) + "</h1><p>" + esc(r.description) + "</p>" +
+    '<div class="detail-head"><p class="ficha-kicker">Ficha de balcão</p><h1>' + esc(r.title) + "</h1><p>" + esc(r.description) + "</p>" +
     '<p class="author-line">' + esc(authorLine(r)) + "</p>" +
-    '<div class="meta"><span class="tag">' + esc(r.method) + "</span>" +
-    (r.time ? '<span class="tag">' + esc(r.time) + "</span>" : "") +
-    '<span class="tag">' + esc(r.difficulty) + "</span>" +
-    (avg ? '<span class="tag">★ ' + avg + " (" + opinions.length +
+    '<div class="meta"><span>' + esc(r.method) + "</span>" +
+    (r.time ? '<span>' + esc(r.time) + "</span>" : "") +
+    '<span>' + esc(r.difficulty) + "</span>" +
+    (avg ? '<span>★ ' + avg + " (" + opinions.length +
       (opinions.length === 1 ? " opinião" : " opiniões") + ")</span>" : "") +
     "</div>" +
     '<p><button type="button" class="ghost-btn" id="favBtn">' +
@@ -1695,7 +1695,7 @@ function openRecipe(id, keepRating) {
     (opinions.length ? opinions.map(function (o) {
       return '<div class="opinion"><strong>' + esc(o.name || "Anônimo") + '</strong>' +
         '<span class="stars">' + starsText(o.rating) + "</span><p>" + esc(o.comment) + "</p></div>";
-    }).join("") : "<p>Ainda ninguém opinou. Seja a primeira pessoa!</p>") +
+    }).join("") : "<p>Ninguém deixou nota nesta ficha ainda. Se fizer, conta como ficou.</p>") +
     opinionBlock + "</div>";
 
   $all("[data-go-auth]").forEach(function (b) { b.addEventListener("click", goAuth); });
@@ -2083,9 +2083,9 @@ function renderCantinho() {
   var statusEl = $("#cantinhoStatus");
   if (!statusEl) return;
   var logged = !!state.user;
-  var gate = $("#cantinhoGate"), form = $("#cantinhoForm");
+  var gate = $("#cantinhoGate"), composer = $("#cantinhoComposer");
   if (gate) gate.hidden = logged || state.passwordRecovery;
-  if (form) form.hidden = !logged || state.passwordRecovery;
+  if (composer) composer.hidden = !logged || state.passwordRecovery;
 
   if (state.cantinhoLoading && !state.cantinhoLoaded) {
     statusEl.textContent = "Carregando o Cantinho…";

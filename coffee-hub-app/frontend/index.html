@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#140d08">
+  <meta name="theme-color" content="#17100b">
   <title>Coffee Hub</title>
   <!-- Tema aplicado antes de desenhar a tela, para não piscar branco ao abrir.
        Padrão: escuro (preto/marrom). Se a pessoa já escolheu um tema, ele é lembrado. -->
@@ -18,8 +18,8 @@
     })();
   </script>
   <style>
-    html { background: #140d08; }
-    html[data-theme="light"] { background: #faf5ef; }
+    html { background: #17100b; }
+    html[data-theme="light"] { background: #f4e8d2; }
   </style>
   <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
@@ -175,7 +175,7 @@
         <header class="page-head">
           <div>
             <h1>Receitas</h1>
-            <p id="greeting">Explore as receitas clássicas e as publicadas pela comunidade.</p>
+            <p id="greeting">Receitas pra fazer sem pressa — e sem fingir que acertou de primeira.</p>
           </div>
           <button class="ghost-btn theme-btn theme-mobile" type="button" data-theme-toggle aria-label="Mudar para tema claro" title="Mudar para tema claro"></button>
         </header>
@@ -211,12 +211,12 @@
           <div id="dailyCoffeeResult" class="daily-result" aria-live="polite" hidden></div>
         </section>
         <div class="toolbar">
-          <input id="search" type="search" placeholder="Buscar receita ou método..." aria-label="Buscar receita">
+          <input id="search" type="search" placeholder="Buscar pelo nome ou método: coado, prensa, moka…" aria-label="Buscar receita">
           <label class="check"><input id="onlyFavorites" type="checkbox"> Só favoritos</label>
         </div>
         <p id="recipesStatus" class="status" role="status">Carregando receitas…</p>
         <div id="recipeGrid" class="grid"></div>
-        <p id="emptyRecipes" class="empty" hidden>Nenhuma receita encontrada por aqui.</p>
+        <p id="emptyRecipes" class="empty" hidden>Não achei esse café no caderno. Tenta pelo método: coado, prensa, moka…</p>
       </section>
 
       <!-- DETALHE -->
@@ -228,7 +228,7 @@
       <!-- PUBLICAR -->
       <section id="view-publish" class="view">
         <header class="page-head"><div><h1>Publicar receita</h1>
-        <p>Compartilhe sua receita com todo mundo que usa o Coffee Hub.</p></div></header>
+        <p>Conta como tu fez, não como deveria ser.</p></div></header>
         <div id="publishGate" class="card notice" hidden>
           <p>Para publicar uma receita, você precisa estar logado.</p>
           <button class="primary-btn" type="button" data-go-auth>Entrar / criar conta</button>
@@ -260,7 +260,7 @@
       <!-- TRAJETÓRIA -->
       <section id="view-journey" class="view">
         <header class="page-head"><div><h1>Minha trajetória</h1>
-        <p>Registre os marcos da sua jornada com café. Sua trajetória é privada: só você vê.</p></div></header>
+        <p>Teu caderno de preparos. Só tu vê esta parte.</p></div></header>
         <div id="journeyGate" class="card notice" hidden>
           <p>Para ver e registrar sua trajetória, você precisa estar logado.</p>
           <button class="primary-btn" type="button" data-go-auth>Entrar / criar conta</button>
@@ -275,33 +275,36 @@
           <p id="journeyStatus" class="status" role="status" hidden></p>
         </form>
         <ol id="timeline" class="timeline"></ol>
-        <p id="emptyTimeline" class="empty" hidden>Sua trajetória ainda está em branco. Adicione o primeiro marco acima.</p>
+        <p id="emptyTimeline" class="empty" hidden>Teu caderno tá em branco. Anota o primeiro café que tu lembra de ter feito.</p>
       </section>
 
       <!-- CANTINHO DO CAFÉ -->
       <section id="view-cantinho" class="view">
         <header class="page-head"><div><h1>Cantinho do Café</h1>
-        <p>O cantinho da comunidade: compartilhe sua experiência diária com café, com foto. Todo mundo pode ver; para publicar, precisa estar logado.</p></div></header>
+        <p>Diário fotográfico do balcão: o café de hoje, sem produção. Todo mundo pode ver; pra deixar foto, precisa estar logado.</p></div></header>
         <div id="cantinhoGate" class="card notice" hidden>
           <p>Para publicar no Cantinho do Café, você precisa estar logado.</p>
           <button class="primary-btn" type="button" data-go-auth>Entrar / criar conta</button>
         </div>
-        <form id="cantinhoForm" class="card form" hidden>
+        <details id="cantinhoComposer" class="cantinho-composer" hidden>
+          <summary>Deixar uma foto do teu café</summary>
+        <form id="cantinhoForm" class="card form">
           <label>Foto do seu café <input name="photo" type="file" required accept="image/jpeg,image/png,image/webp">
             <small class="hint">JPG, PNG ou WebP de até 5 MB. A foto é redimensionada para até 3 MB, enviada sem metadados (EXIF) e fica pública no Cantinho.</small></label>
           <label>Legenda (opcional) <textarea name="caption" rows="2" maxlength="280" placeholder="Como foi seu café de hoje?"></textarea></label>
           <button class="primary-btn" type="submit">Publicar no Cantinho</button>
           <p id="cantinhoFormStatus" class="status" role="status" hidden></p>
         </form>
+        </details>
         <p id="cantinhoStatus" class="status" role="status">Carregando o Cantinho…</p>
         <div id="cantinhoGrid" class="cantinho-grid"></div>
-        <p id="emptyCantinho" class="empty" hidden>O Cantinho ainda está vazio. Seja a primeira pessoa a publicar seu café do dia!</p>
+        <p id="emptyCantinho" class="empty" hidden>Ninguém passou pelo balcão ainda. Deixa a primeira foto do teu café.</p>
       </section>
 
       <!-- PERFIL / CONTA -->
       <section id="view-profile" class="view">
         <header class="page-head"><div><h1>Perfil</h1>
-        <p id="profileIntro">Entre ou crie sua conta para publicar receitas, opinar, favoritar e registrar sua trajetória. Barista e consumidor têm as mesmas permissões.</p></div></header>
+        <p id="profileIntro">Nome e bio aparecem pra quem visita. Trajetória e favoritos ficam só contigo. Barista e consumidor têm as mesmas permissões.</p></div></header>
 
         <div id="authCard" class="card">
           <div class="auth-tabs" role="tablist" aria-label="Entrar ou criar conta">
