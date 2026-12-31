@@ -25,6 +25,7 @@ coffee-hub-app/
 │   ├── index.html   # telas + animação de entrada
 │   ├── styles.css   # tema escuro padrão, tema claro, animações
 │   ├── app.js       # telas + acesso ao Supabase (login e dados)
+│   ├── apis.js      # Pwned Passwords, IBGE, BrasilAPI e Open-Meteo
 │   ├── config.js    # URL + chave publishable (pública) do Supabase
 │   ├── config.example.js  # formato da config, com placeholders
 │   └── assets/      # ícone + fotos das receitas clássicas (recipes/, fontes em FONTES.md)
@@ -57,7 +58,7 @@ prontos. Depois:
 
 - **`.deb` (recomendado):** dois cliques → **Instalar pacote** →
   procure **Coffee Hub** no menu do Cinnamon. Pelo terminal:
-  `sudo apt install ./coffee-hub_1.3.0_amd64.deb`
+  `sudo apt install ./coffee-hub_1.5.0_amd64.deb`
 - **AppImage (portátil):** permita executar como programa
   (Propriedades → Permissões) e dê dois cliques.
 
@@ -77,14 +78,21 @@ repositório → baixe o artefato `coffee-hub-linux`.
 - **Segurança**: no código vai apenas a chave *publishable*, que é
   pública por desenho; quem protege os dados são o login e as regras
   RLS no banco. Chave secreta e senha do banco nunca vão para o GitHub.
-- **Versão 1.3.0 (local, aguardando publicação)**: cartões de receita
-  menores com foto (a foto substitui a letra; foto também no detalhe),
-  "Publicar receita" e "Minha trajetória" só aparecem para quem está
-  logado, botão de tema só com ícone (sol/lua), novo **Cantinho do
-  Café** com foto + legenda e **filtro de palavras ofensivas** no
-  cliente e no banco. Para valer no site, falta aplicar
-  `database/migration-2026-12-29-cantinho.sql` no Supabase (cria a
-  tabela do Cantinho, o bucket de fotos `fotos`, a coluna de foto da
-  receita e os triggers do filtro) e publicar o frontend atualizado.
-- Próximos passos: aplicar a migration, publicar a 1.3.0, testar com
-  duas contas e, depois, a versão mobile.
+- **Versão 1.3.0 publicada**: cartões de receita menores com foto,
+  "Publicar receita" e "Minha trajetória" só para quem está logado,
+  botão de tema só com ícone (sol/lua), **Cantinho do Café** com
+  foto + legenda, **filtro de palavras ofensivas** no cliente e no
+  banco e verificação de e-mail válido/senha com letras e números.
+- **Versão 1.4.0 publicada/aplicada**: segurança anti-spam com
+  ledger privado, fotos sem EXIF, Storage sem listagem pública,
+  Pwned Passwords e “Café do dia” (IBGE + BrasilAPI + Open-Meteo).
+  Turnstile e confirmação/recuperação por e-mail seguem desligados
+  enquanto Cloudflare/Brevo estiverem pausados.
+- **Versão 1.5.0 (local, aguardando publicação)**: quick wins de
+  design — caderno de cafeteria antiga editado como revista
+  contemporânea, fundo chapado, foto maior, metadados tipográficos,
+  paleta sem teal, Cantinho como diário fotográfico com compositor
+  recolhido e Auth sem caixa pesada. Sem masthead estrutural.
+- Próximos passos: publicar a 1.5.0 organizadinha no GitHub,
+  verificar o site, testar com contas reais e, depois, retomar
+  Cloudflare/Brevo e a versão mobile quando nozami decidir.

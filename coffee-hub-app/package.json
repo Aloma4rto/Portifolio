@@ -55,12 +55,13 @@
   "main": "desktop-linux/electron/main.cjs",
   "name": "coffee-hub",
   "scripts": {
+    "test": "node --test tests/apis.test.js",
     "web": "npx --yes serve frontend -l 5173",
     "start": "electron .",
     "dist:linux": "electron-builder --linux deb AppImage",
     "dist:linux:deb": "electron-builder --linux deb",
     "dist:linux:appimage": "electron-builder --linux AppImage"
   },
-  "version": "1.3.0",
+  "version": "1.5.0",
   "homepage": "https://github.com/Aloma4rto"
 }
