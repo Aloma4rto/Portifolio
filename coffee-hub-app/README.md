@@ -88,11 +88,13 @@ repositório → baixe o artefato `coffee-hub-linux`.
   Pwned Passwords e “Café do dia” (IBGE + BrasilAPI + Open-Meteo).
   Turnstile e confirmação/recuperação por e-mail seguem desligados
   enquanto Cloudflare/Brevo estiverem pausados.
-- **Versão 1.5.0 (local, aguardando publicação)**: quick wins de
-  design — caderno de cafeteria antiga editado como revista
-  contemporânea, fundo chapado, foto maior, metadados tipográficos,
-  paleta sem teal, Cantinho como diário fotográfico com compositor
-  recolhido e Auth sem caixa pesada. Sem masthead estrutural.
-- Próximos passos: publicar a 1.5.0 organizadinha no GitHub,
-  verificar o site, testar com contas reais e, depois, retomar
+- **Versão 1.5.0 publicada**: quick wins de design — caderno de
+  cafeteria antiga editado como revista contemporânea, fundo
+  chapado, foto maior, metadados tipográficos, paleta sem teal,
+  Cantinho como diário fotográfico com compositor recolhido e Auth
+  sem caixa pesada. Sem masthead estrutural.
+- **Versão 1.5.1**: Cantinho do Café vira a aba principal do site,
+  abrindo primeiro no desktop e no celular; Receitas fica em
+  seguida.
+- Próximos passos: testar com contas reais e, depois, retomar
   Cloudflare/Brevo e a versão mobile quando nozami decidir.
