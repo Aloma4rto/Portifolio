@@ -461,7 +461,7 @@ function toggleTheme() {
 /* ---------- Navegação ---------- */
 function showView(name) {
   if (state.passwordRecovery && name !== "profile") name = "profile";
-  if ((name === "publish" || name === "journey") && !state.user) name = "home";
+  if ((name === "publish" || name === "journey") && !state.user) name = "cantinho";
   $all(".view").forEach(function (v) { v.classList.toggle("active", v.id === "view-" + name); });
   $all(".nav-btn").forEach(function (b) {
     var active = b.getAttribute("data-view") === name;
@@ -476,7 +476,7 @@ function showView(name) {
 }
 function currentViewName() {
   var active = document.querySelector(".view.active");
-  return active ? active.id.replace("view-", "") : "home";
+  return active ? active.id.replace("view-", "") : "cantinho";
 }
 function goAuth() {
   showView("profile");
@@ -1040,7 +1040,7 @@ function renderAuthState() {
   if (cform) cform.hidden = !logged || recovery;
   if (recovery && currentViewName() !== "profile") showView("profile");
   else if (!logged && (currentViewName() === "publish" || currentViewName() === "journey")) {
-    showView("home");
+    showView("cantinho");
   }
 }
 
@@ -2314,6 +2314,7 @@ function init() {
   renderRecipes();
   renderJourney();
   renderCantinho();
+  showView("cantinho");
 
   $all(".nav-btn").forEach(function (b) {
     b.addEventListener("click", function () { showView(b.getAttribute("data-view")); });

@@ -58,11 +58,13 @@ aplicativo Linux.
   da BrasilAPI e clima do Open-Meteo, com atribuição visível,
   cache local com TTL e cidade manual como fallback. Sem
   geolocalização silenciosa e sem salvar coordenada precisa.
-- **1.5.0 local (aguardando publicação)**: quick wins de design
-  aprovados — menos gradiente/textura/sombra/tags, foto 4:3 maior,
-  metadados em linha, paleta sem teal, botões em caixa normal,
-  microcopy brasileira, compositor do Cantinho recolhido e Auth
-  simples. Sidebar continua; masthead é fase estrutural separada.
+- **1.5.0 publicada**: quick wins de design aprovados — menos
+  gradiente/textura/sombra/tags, foto 4:3 maior, metadados em
+  linha, paleta sem teal, botões em caixa normal, microcopy
+  brasileira, compositor do Cantinho recolhido e Auth simples.
+  Sidebar continua; masthead é fase estrutural separada.
+- **1.5.1**: Cantinho do Café é a aba principal e abre primeiro;
+  Receitas fica em seguida no menu desktop e mobile.
 
 ## Rodar localmente
 
