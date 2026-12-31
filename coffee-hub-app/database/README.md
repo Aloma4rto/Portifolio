@@ -1,24 +1,42 @@
-# Coffee Hub — Banco de dados (próxima etapa)
+# Coffee Hub — Banco de dados
 
-Desenho pronto, **ainda não aplicado**: nenhum banco foi criado e não há
-nenhuma credencial aqui. Hoje o app salva tudo localmente no aparelho.
+Banco online no **Supabase** (Postgres + Auth + Storage), projeto
+`coffee-hub`, região South America (São Paulo) `sa-east-1`, plano
+gratuito. Base, Cantinho do Café, bucket de fotos e filtro de
+palavras ofensivas já aplicados em 2026-12-29.
 
 ## Arquivos
 
-- **`schema.sql`** — tabelas (`profiles`, `recipes`, `opinions`,
-  `favorites`, `journey_entries`), índices, gatilho que cria o perfil no
-  cadastro e as regras de segurança (Row Level Security): leitura pública
-  do que é público, escrita só do dono, favoritos e trajetória privados,
-  uma opinião por pessoa por receita, e barista/consumidor com
-  permissões iguais garantidas no banco.
-- **`seed.sql`** — as 7 receitas clássicas oficiais, para rodar depois
-  do schema (pode rodar de novo sem duplicar).
+- **`schema.sql`** — estado final local 1.4.0: tabelas (`profiles`,
+  `recipes`, `opinions`, `favorites`, `journey_entries`,
+  `cantinho_posts`), índices, perfil automático no cadastro, Row
+  Level Security (leitura pública do que é público, escrita só do
+  dono, favoritos e trajetória privados, uma opinião por pessoa por
+  receita), bucket público `fotos` (JPG/PNG/WebP até 3 MB já
+  reprocessados, sem listagem pública, escrita só na própria pasta),
+  filtro de palavras ofensivas, ledger privado anti-spam, campos
+  imutáveis e validação de slug/foto/payload. Para recriar do zero:
+  rode este arquivo e depois o seed.
+- **`seed.sql`** — as 7 receitas clássicas oficiais (pode rodar de
+  novo sem duplicar; receitas oficiais não contam no anti-spam).
+- **`migration-2026-12-29-cantinho.sql`** — já aplicada: Cantinho,
+  bucket de fotos, foto na receita e filtro de ofensas.
+- **`migration-2026-12-31-anti-spam.sql`** — **preparada localmente,
+  ainda NÃO aplicada**, idempotente: ledger privado append-only
+  (apagar/recriar não reseta cota), limites em janela móvel de 24h
+  (receitas 5/dia e 60s; Cantinho 10/dia e 30s; opiniões novas
+  20/dia e 15s, sem contar edição; trajetória 20/dia e 15s;
+  favoritos 300/dia; uploads 30/dia e 10s, máx. 30 fotos órfãs e
+  300 MB vivos por usuário), timestamps/autoria imutáveis via API,
+  slug só oficial, foto só na própria pasta, payload limitado, nome
+  de perfil saneado e bucket `fotos` com 3 MB, sem GIF, sem listagem
+  pública e sem UPDATE de objeto.
 
-## Como vai ser aplicado (quando formos implementar)
+## Pendências
 
-1. Criar o projeto no Supabase na região **São Paulo (`sa-east-1`)**.
-2. Colar `schema.sql` no SQL Editor e executar; depois `seed.sql`.
-3. Ligar o app pela camada de dados (`frontend/db.js`, a criar) usando
-   só a URL + chave pública — ver `../backend/` e
-   `../docs/banco-de-dados-plano.md` para o roteiro completo e os
-   cuidados de segurança.
+Aplicar a migration somente com aprovação do Juiz/nozami, junto da
+publicação do frontend 1.4.0, depois de conferir se não há linhas
+inválidas de slug/foto/payload e testar o trigger de Storage.
+Cloudflare e Brevo estão pausados: confirmação de e-mail continua
+desligada, recuperação por e-mail não é oferecida e Turnstile
+aguarda site key pública (a secret fica só no Supabase).
