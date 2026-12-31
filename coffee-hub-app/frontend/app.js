@@ -20,6 +20,15 @@
      tabelas — ver database/schema.sql. A chave em config.js é a
      publishable, pública por desenho; nunca coloque chave
      secret/service_role nem senha de banco neste código.
+   - Segurança 1.4.0 (local, ainda não publicada): código de reenvio
+     de confirmação e recuperação preparado, mas DESLIGADO por
+     config.js enquanto Brevo/SMTP estiver pausado; Turnstile
+     configurável desligado sem site key; fotos reprocessadas sem
+     EXIF. Migration anti-spam ainda não foi aplicada.
+   - APIs públicas sem chave (apis.js): Pwned Passwords no cadastro/
+     nova senha e “Café do dia” com IBGE, BrasilAPI e Open-Meteo.
+     Cidade escolhida e caches resumidos ficam só neste navegador;
+     nenhuma coordenada precisa é salva.
    - O tema claro/escuro continua local (localStorage): é preferência
      do aparelho. Dados locais antigos de versões anteriores NÃO são
      apagados nem migrados automaticamente nesta etapa.
@@ -35,6 +44,19 @@ var store = {
     try { localStorage.setItem("coffeehub:" + key, JSON.stringify(value)); } catch (e) {}
   }
 };
+
+/* Retorno de link de e-mail: capturar ANTES de criar o cliente Supabase,
+   porque a biblioteca lê e limpa os parâmetros de autenticação da URL. */
+var initialAuthReturn = parseAuthReturn(
+  window.location ? window.location.search : "",
+  window.location ? window.location.hash : "");
+
+/* Estado real dos e-mails de Auth. False = não oferecer nem prometer
+   confirmação/recuperação por e-mail (Brevo/SMTP pausado). */
+var EMAIL_CONFIRMATION_ENABLED =
+  (window.COFFEE_HUB_CONFIG || {}).emailConfirmationEnabled === true;
+var PASSWORD_RECOVERY_ENABLED =
+  (window.COFFEE_HUB_CONFIG || {}).passwordRecoveryEnabled === true;
 
 /* ---------- Cliente Supabase ---------- */
 var db = null;
@@ -71,7 +93,14 @@ var state = {
   currentRecipeId: null,
   pendingRating: 5,
   loadingRecipes: true,
-  recipesError: ""
+  recipesError: "",
+  authPanel: "login",         // login | signup | recovery | resend | newPassword
+  passwordRecovery: false,    // sessão vinda do link "esqueci minha senha"
+  recoveryUserId: null,       // dono da sessão temporária de recuperação
+  dailyStates: [],
+  dailyCitiesByUf: {},
+  dailyResult: null,
+  dailyRequestSeq: 0
 };
 
 function $(sel) { return document.querySelector(sel); }
@@ -99,15 +128,78 @@ function setBusy(form, busy) {
 }
 function friendlyError(err, fallback) {
   var m = (err && err.message) ? String(err.message) : "";
+  var code = (err && err.code) ? String(err.code) : "";
+  var all = m + " " + code;
+  // Mensagens anti-spam do banco já nascem amigáveis em português.
+  if (/^(Você atingiu o limite|Calma aí)/.test(m)) return m;
+  if (/captcha/i.test(all)) {
+    return "A verificação anti-robô não foi aceita. Complete a verificação e tente de novo.";
+  }
+  if (/email not confirmed|email_not_confirmed/i.test(all)) {
+    return EMAIL_CONFIRMATION_ENABLED
+      ? "Seu e-mail ainda não foi confirmado. Abra a mensagem de confirmação ou peça um novo link abaixo."
+      : "Sua conta ainda não foi liberada para entrar e a confirmação por e-mail não está ativa por aqui. Tente entrar de novo em instantes.";
+  }
   if (/invalid login credentials/i.test(m)) return "E-mail ou senha incorretos. Confira e tente de novo.";
-  if (/email not confirmed/i.test(m)) return "Seu e-mail ainda não foi confirmado. Abra a mensagem de confirmação que enviamos e depois entre aqui.";
   if (/already registered|already exists/i.test(m)) return "Já existe uma conta com esse e-mail. Tente entrar em vez de criar conta.";
-  if (/password.*(short|weak|at least|character)/i.test(m)) return "Senha fraca. Use pelo menos 6 caracteres, com letras e números.";
+  if (/password.*(short|weak|at least|character|requirements)/i.test(m) || /weak_password/i.test(code)) {
+    return "Senha fraca. Use pelo menos 6 caracteres, com letras e números.";
+  }
+  if (/otp_expired|link.*expired|expired.*link|invalid.*token|token.*invalid/i.test(all)) {
+    return "Esse link expirou ou já foi usado. Peça um novo link e tente de novo.";
+  }
+  if (/over_email_send_rate_limit|email rate limit/i.test(all)) {
+    return "Limite de envio de e-mails atingido por agora. Aguarde um pouco antes de pedir outro link.";
+  }
+  if (/email_address_not_authorized|smtp/i.test(all)) {
+    return "Não consegui enviar o e-mail agora. Tente de novo em alguns minutos.";
+  }
   if (/invalid.*email|email.*invalid/i.test(m)) return "Esse e-mail não parece válido. Confira se digitou certinho (ex.: voce@exemplo.com).";
-  if (/rate limit|too many/i.test(m)) return "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.";
+  if (/rate limit|too many|over_request_rate_limit/i.test(all)) {
+    return "Muitas tentativas em pouco tempo. Aguarde um pouco e tente de novo.";
+  }
   if (/ofensiva/i.test(m)) return OFFENSIVE_MESSAGE;
   if (/failed to fetch|network/i.test(m)) return "Falha de conexão. Verifique sua internet e tente de novo.";
   return fallback || "Algo deu errado. Tente de novo em instantes.";
+}
+function parseAuthReturn(search, hash) {
+  function params(text) {
+    var out = {};
+    String(text || "").replace(/^[?#]/, "").split("&").forEach(function (pair) {
+      if (!pair) return;
+      var i = pair.indexOf("=");
+      var key = i === -1 ? pair : pair.slice(0, i);
+      var value = i === -1 ? "" : pair.slice(i + 1);
+      try {
+        out[decodeURIComponent(key)] = decodeURIComponent(value.replace(/\+/g, " "));
+      } catch (e) { out[key] = value; }
+    });
+    return out;
+  }
+  var q = params(search), h = params(hash);
+  return {
+    type: h.type || q.type || "",
+    error: h.error || q.error || "",
+    errorCode: h.error_code || q.error_code || "",
+    errorDescription: h.error_description || q.error_description || ""
+  };
+}
+function cleanAuthUrl() {
+  if (!window.history || !window.history.replaceState || !window.location) return;
+  var search = window.location.search || "";
+  if (search) {
+    var kept = search.replace(/^\?/, "").split("&").filter(function (pair) {
+      var key = pair.split("=")[0];
+      return ["code", "type", "error", "error_code", "error_description"].indexOf(key) === -1;
+    });
+    search = kept.length ? "?" + kept.join("&") : "";
+  }
+  window.history.replaceState(null, document.title,
+    window.location.pathname + search);
+}
+function authRedirectUrl() {
+  // Sem hash: o link de e-mail volta para a mesma página do site/app.
+  return window.location.href.split("#")[0];
 }
 /* ---------- Validação de e-mail e senha ----------
    E-mail: formato válido (algo@dominio.extensão), sem espaços nem
@@ -139,6 +231,18 @@ function passwordProblem(password) {
 }
 var INVALID_EMAIL_MESSAGE =
   "Esse e-mail não parece válido. Confira se digitou certinho (ex.: voce@exemplo.com).";
+var PWNED_PASSWORD_MESSAGE =
+  "Essa senha já apareceu em vazamentos de outros sites. Escolha outra, de preferência uma frase que só você usa aqui.";
+var PWNED_UNAVAILABLE_NOTE =
+  "A conferência de senha vazada ficou indisponível desta vez.";
+
+async function checkPasswordSafety(password) {
+  var api = window.CoffeeHubApis;
+  if (!api || typeof api.checkPwnedPassword !== "function") {
+    return { status: "unavailable", reason: "api_unavailable" };
+  }
+  return api.checkPwnedPassword(password);
+}
 
 /* ---------- Filtro de palavras ofensivas ----------
    Primeira barreira, no cliente, para avisar na hora. A garantia de
@@ -217,6 +321,123 @@ function displayName() {
   return "";
 }
 
+
+/* ---------- Cloudflare Turnstile (anti-robô, configurável) ----------
+   Sem site key em config.js: nada é carregado e o Auth funciona como
+   hoje (estado antes da conta Cloudflare). Com site key: o widget é
+   obrigatório nos formulários de login, cadastro, reenvio e
+   recuperação, e o token vai para o Supabase validar no servidor.
+   A site key é pública; a secret key fica só no Supabase Auth. */
+var turnstileState = {
+  siteKey: String((window.COFFEE_HUB_CONFIG || {}).turnstileSiteKey || "").trim(),
+  scriptPromise: null,
+  loadError: "",
+  widgets: {} // panel -> {id, token, rendered}
+};
+function turnstileEnabled() { return !!turnstileState.siteKey; }
+function turnstileBox(panel) {
+  return document.querySelector('[data-turnstile-for="' + panel + '"]');
+}
+function setTurnstileStatus(panel, msg, isError) {
+  var box = turnstileBox(panel);
+  if (!box) return;
+  var el = box.querySelector(".turnstile-status");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.hidden = !msg;
+  el.classList.toggle("error", !!isError);
+}
+function loadTurnstileScript() {
+  if (!turnstileEnabled()) return Promise.resolve(false);
+  if (window.turnstile && window.turnstile.render) return Promise.resolve(true);
+  if (turnstileState.scriptPromise) return turnstileState.scriptPromise;
+  turnstileState.scriptPromise = new Promise(function (resolve, reject) {
+    var script = document.createElement("script");
+    script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+    script.async = true;
+    script.defer = true;
+    script.onload = function () {
+      if (window.turnstile && window.turnstile.render) resolve(true);
+      else reject(new Error("turnstile_unavailable"));
+    };
+    script.onerror = function () { reject(new Error("turnstile_load_failed")); };
+    document.head.appendChild(script);
+  }).catch(function (err) {
+    turnstileState.loadError =
+      "Não consegui carregar a verificação anti-robô. Verifique sua conexão e recarregue a página.";
+    turnstileState.scriptPromise = null;
+    throw err;
+  });
+  return turnstileState.scriptPromise;
+}
+function ensureTurnstile(panel) {
+  var box = turnstileBox(panel);
+  if (!box) return Promise.resolve(false);
+  if (!turnstileEnabled()) { box.hidden = true; return Promise.resolve(false); }
+  box.hidden = false;
+  var entry = turnstileState.widgets[panel] ||
+    (turnstileState.widgets[panel] = { id: null, token: "", rendered: false });
+  if (entry.rendered) return Promise.resolve(true);
+  setTurnstileStatus(panel, "Carregando verificação anti-robô…");
+  return loadTurnstileScript().then(function () {
+    if (entry.rendered) return true;
+    var target = box.querySelector(".turnstile-widget");
+    entry.id = window.turnstile.render(target, {
+      sitekey: turnstileState.siteKey,
+      theme: state.theme === "light" ? "light" : "dark",
+      language: "pt-BR",
+      callback: function (token) {
+        entry.token = token || "";
+        setTurnstileStatus(panel, "");
+      },
+      "expired-callback": function () {
+        entry.token = "";
+        setTurnstileStatus(panel, "A verificação expirou. Complete de novo para continuar.", true);
+      },
+      "error-callback": function () {
+        entry.token = "";
+        setTurnstileStatus(panel,
+          "A verificação anti-robô falhou. Recarregue a página e tente de novo.", true);
+      }
+    });
+    entry.rendered = true;
+    setTurnstileStatus(panel, "");
+    return true;
+  }).catch(function () {
+    setTurnstileStatus(panel, turnstileState.loadError ||
+      "Não consegui carregar a verificação anti-robô. Recarregue a página.", true);
+    return false;
+  });
+}
+function initTurnstile() {
+  if (!turnstileEnabled()) return;
+  // Carrega em segundo plano; cada widget nasce quando o painel aparece
+  // (renderizar dentro de formulário escondido pode quebrar o desafio).
+  loadTurnstileScript().then(function () {
+    ensureTurnstile(state.authPanel);
+  }).catch(function () {
+    setTurnstileStatus(state.authPanel, turnstileState.loadError, true);
+  });
+}
+function captchaTokenFor(panel) {
+  if (!turnstileEnabled()) return "";
+  if (turnstileState.loadError) throw new Error(turnstileState.loadError);
+  var entry = turnstileState.widgets[panel];
+  if (!entry || !entry.token) {
+    ensureTurnstile(panel);
+    throw new Error("Complete a verificação anti-robô para continuar.");
+  }
+  return entry.token;
+}
+function resetTurnstile(panel) {
+  var entry = turnstileState.widgets[panel];
+  if (!entry) return;
+  entry.token = "";
+  if (entry.rendered && entry.id !== null && window.turnstile && window.turnstile.reset) {
+    try { window.turnstile.reset(entry.id); } catch (e) { /* widget já removido */ }
+  }
+}
+
 /* ---------- Tema ---------- */
 var SUN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M2.5 12h2.4M19.1 12h2.4M5 5l1.7 1.7M17.3 17.3L19 19M19 5l-1.7 1.7M6.7 17.3L5 19"/></svg>';
 var MOON_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.5A8.5 8.5 0 1 1 9.5 3.5a7 7 0 0 0 11 11z"/></svg>';
@@ -239,9 +460,15 @@ function toggleTheme() {
 
 /* ---------- Navegação ---------- */
 function showView(name) {
+  if (state.passwordRecovery && name !== "profile") name = "profile";
   if ((name === "publish" || name === "journey") && !state.user) name = "home";
   $all(".view").forEach(function (v) { v.classList.toggle("active", v.id === "view-" + name); });
-  $all(".nav-btn").forEach(function (b) { b.classList.toggle("active", b.getAttribute("data-view") === name); });
+  $all(".nav-btn").forEach(function (b) {
+    var active = b.getAttribute("data-view") === name;
+    b.classList.toggle("active", active);
+    if (active) b.setAttribute("aria-current", "page");
+    else b.removeAttribute("aria-current");
+  });
   if (name === "home") { animateRecipes = true; renderRecipes(); }
   if (name === "journey") { animateJourney = true; renderJourney(); }
   if (name === "cantinho") { renderCantinho(); loadCantinho(); }
@@ -253,13 +480,367 @@ function currentViewName() {
 }
 function goAuth() {
   showView("profile");
+  if (state.passwordRecovery) {
+    showAuthPanel("newPassword", true);
+    var password = $("#newPasswordForm input[name=password]");
+    if (password) setTimeout(function () { password.focus(); }, 60);
+    return;
+  }
   var email = $("#loginForm") && $("#loginForm").email;
   if (email && !state.user) setTimeout(function () { email.focus(); }, 60);
 }
+function recoveryBlocksAction() {
+  if (!state.passwordRecovery) return false;
+  toast("Conclua ou cancele a troca de senha para continuar.");
+  goAuth();
+  return true;
+}
 function requireLogin(action) {
+  if (recoveryBlocksAction()) return false;
   toast("Para " + action + ", você precisa estar logado.");
   goAuth();
   return false;
+}
+
+/* ---------- Café do dia: IBGE + BrasilAPI + Open-Meteo ----------
+   A pessoa escolhe UF/cidade; nada de geolocalização silenciosa.
+   Preferência e caches resumidos ficam no navegador. Coordenadas
+   retornadas pelo geocoding são usadas só na chamada do clima e
+   não são salvas. */
+var DAILY_STATES_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+var DAILY_CITIES_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+var DAILY_HOLIDAYS_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+var DAILY_WEATHER_TTL_MS = 30 * 60 * 1000;
+var FALLBACK_STATES = [
+  { id: 12, sigla: "AC", nome: "Acre" }, { id: 27, sigla: "AL", nome: "Alagoas" },
+  { id: 16, sigla: "AP", nome: "Amapá" }, { id: 13, sigla: "AM", nome: "Amazonas" },
+  { id: 29, sigla: "BA", nome: "Bahia" }, { id: 23, sigla: "CE", nome: "Ceará" },
+  { id: 53, sigla: "DF", nome: "Distrito Federal" },
+  { id: 32, sigla: "ES", nome: "Espírito Santo" }, { id: 52, sigla: "GO", nome: "Goiás" },
+  { id: 21, sigla: "MA", nome: "Maranhão" }, { id: 51, sigla: "MT", nome: "Mato Grosso" },
+  { id: 50, sigla: "MS", nome: "Mato Grosso do Sul" },
+  { id: 31, sigla: "MG", nome: "Minas Gerais" }, { id: 15, sigla: "PA", nome: "Pará" },
+  { id: 25, sigla: "PB", nome: "Paraíba" }, { id: 41, sigla: "PR", nome: "Paraná" },
+  { id: 26, sigla: "PE", nome: "Pernambuco" }, { id: 22, sigla: "PI", nome: "Piauí" },
+  { id: 33, sigla: "RJ", nome: "Rio de Janeiro" },
+  { id: 24, sigla: "RN", nome: "Rio Grande do Norte" },
+  { id: 43, sigla: "RS", nome: "Rio Grande do Sul" },
+  { id: 11, sigla: "RO", nome: "Rondônia" }, { id: 14, sigla: "RR", nome: "Roraima" },
+  { id: 42, sigla: "SC", nome: "Santa Catarina" }, { id: 35, sigla: "SP", nome: "São Paulo" },
+  { id: 28, sigla: "SE", nome: "Sergipe" }, { id: 17, sigla: "TO", nome: "Tocantins" }
+];
+function dailyApi() { return window.CoffeeHubApis || null; }
+function setDailyStatus(message, isError) {
+  var el = $("#dailyCoffeeStatus");
+  if (!el) return;
+  el.textContent = message || "";
+  el.hidden = !message;
+  el.classList.toggle("error", !!isError);
+}
+function dailyPreference() {
+  var pref = store.get("dailyCoffeePreference", null);
+  if (!pref || typeof pref !== "object") return null;
+  var uf = String(pref.uf || "").toUpperCase();
+  var city = String(pref.city || "").trim();
+  if (!/^[A-Z]{2}$/.test(uf) || !city) return null;
+  return {
+    uf: uf,
+    stateName: String(pref.stateName || "").trim(),
+    city: city.slice(0, 100),
+    cityId: Number(pref.cityId) || null
+  };
+}
+function saveDailyPreference(place) {
+  store.set("dailyCoffeePreference", {
+    uf: place.uf,
+    stateName: place.stateName,
+    city: place.city,
+    cityId: place.cityId || null
+  });
+}
+function populateDailyStates(states, selectedUf) {
+  var select = $("#dailyState");
+  if (!select) return;
+  state.dailyStates = states;
+  select.innerHTML = '<option value="">Escolha o estado</option>' + states.map(function (item) {
+    return '<option value="' + esc(item.sigla) + '"' +
+      (item.sigla === selectedUf ? " selected" : "") + ">" +
+      esc(item.nome) + " (" + esc(item.sigla) + ")</option>";
+  }).join("");
+  select.disabled = false;
+}
+function populateDailyCities(cities, selectedCity, selectedCityId) {
+  var select = $("#dailyCity");
+  if (!select) return;
+  select.innerHTML = '<option value="">Escolha a cidade</option>' + cities.map(function (item) {
+    var selected = selectedCityId ? item.id === selectedCityId : item.nome === selectedCity;
+    return '<option value="' + esc(item.nome) + '" data-city-id="' + esc(item.id) + '"' +
+      (selected ? " selected" : "") + ">" + esc(item.nome) + "</option>";
+  }).join("");
+  select.disabled = false;
+}
+function validDailyCache(api, key, ttlMs, validator) {
+  var cached = api.readCachedValue(store, key, ttlMs);
+  if (!cached) return null;
+  try { return validator(cached); }
+  catch (err) { return null; }
+}
+async function loadDailyCities(uf, selectedCity, selectedCityId) {
+  var api = dailyApi();
+  var select = $("#dailyCity");
+  var manual = $("#dailyManualCity");
+  if (!api || !select) return [];
+  if (manual) manual.hidden = true;
+  select.disabled = true;
+  select.innerHTML = '<option value="">Carregando cidades…</option>';
+  var cacheKey = "dailyCities:" + uf;
+  var cachedCities = validDailyCache(api, cacheKey, DAILY_CITIES_TTL_MS, api.validateCities);
+  try {
+    var cities = cachedCities || await api.fetchCities(uf);
+    if (!cachedCities) api.writeCachedValue(store, cacheKey, cities);
+    state.dailyCitiesByUf[uf] = cities;
+    populateDailyCities(cities, selectedCity, selectedCityId);
+    return cities;
+  } catch (err) {
+    select.innerHTML = '<option value="">Lista indisponível</option>';
+    select.disabled = true;
+    if (manual) manual.hidden = false;
+    setDailyStatus("Não consegui carregar as cidades do IBGE agora. Você pode digitar a cidade abaixo.", true);
+    return [];
+  }
+}
+async function loadDailyStates() {
+  var api = dailyApi();
+  var pref = dailyPreference();
+  if (!api) {
+    populateDailyStates(FALLBACK_STATES, pref && pref.uf);
+    setDailyStatus("O Café do dia está indisponível neste navegador agora.", true);
+    return;
+  }
+  var cachedStates = validDailyCache(api, "dailyStates", DAILY_STATES_TTL_MS, api.validateStates);
+  try {
+    var states = cachedStates || await api.fetchStates();
+    if (!cachedStates) api.writeCachedValue(store, "dailyStates", states);
+    populateDailyStates(states, pref && pref.uf);
+  } catch (err) {
+    populateDailyStates(FALLBACK_STATES, pref && pref.uf);
+    setDailyStatus("Não consegui falar com o IBGE agora; deixei a lista de estados pronta para você tentar mesmo assim.", true);
+  }
+  if (pref) {
+    await loadDailyCities(pref.uf, pref.city, pref.cityId);
+    var stateName = pref.stateName || selectedDailyStateName();
+    await loadDailyCoffee({
+      uf: pref.uf, stateName: stateName, city: pref.city, cityId: pref.cityId
+    }, true);
+  }
+}
+function selectedDailyStateName() {
+  var uf = $("#dailyState") ? $("#dailyState").value : "";
+  var found = state.dailyStates.filter(function (item) { return item.sigla === uf; })[0];
+  return found ? found.nome : "";
+}
+function selectedDailyPlace(manualCity) {
+  var uf = $("#dailyState") ? $("#dailyState").value : "";
+  var citySelect = $("#dailyCity");
+  var city = String(manualCity || (citySelect ? citySelect.value : "")).trim();
+  var cityId = null;
+  if (!manualCity && citySelect && citySelect.selectedOptions && citySelect.selectedOptions[0]) {
+    cityId = Number(citySelect.selectedOptions[0].getAttribute("data-city-id")) || null;
+  }
+  if (!uf || !city) return null;
+  return { uf: uf, stateName: selectedDailyStateName(), city: city, cityId: cityId };
+}
+async function loadDailyHolidays(now) {
+  var api = dailyApi();
+  if (!api) return [];
+  var years = [now.getFullYear()];
+  var tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  if (tomorrow.getFullYear() !== now.getFullYear()) years.push(tomorrow.getFullYear());
+  var all = [];
+  for (var i = 0; i < years.length; i++) {
+    var year = years[i];
+    var cacheKey = "dailyHolidays:" + year;
+    var cachedHolidays = validDailyCache(
+      api, cacheKey, DAILY_HOLIDAYS_TTL_MS, api.validateHolidays);
+    var holidays = cachedHolidays || await api.fetchHolidays(year);
+    if (!cachedHolidays) api.writeCachedValue(store, cacheKey, holidays);
+    all = all.concat(holidays);
+  }
+  return all;
+}
+async function loadDailyCoffee(place, automatic) {
+  var api = dailyApi();
+  var form = $("#dailyCoffeeForm");
+  var manualBtn = $("#dailyManualCityBtn");
+  if (!api || !place) return;
+  var seq = ++state.dailyRequestSeq;
+  setBusy(form, true);
+  if (manualBtn) manualBtn.disabled = true;
+  setDailyStatus(automatic
+    ? "Atualizando o Café do dia para " + place.city + "…"
+    : "Consultando o clima de " + place.city + "…");
+  try {
+    var weatherCacheKey = "dailyWeather:" + place.uf + ":" +
+      place.city.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]+/g, "-");
+    var cachedWeather = validDailyCache(
+      api, weatherCacheKey, DAILY_WEATHER_TTL_MS, function (cached) {
+        if (!cached || typeof cached !== "object" || !cached.weather) {
+          throw new Error("Cache de clima inválido.");
+        }
+        return {
+          city: String(cached.city || place.city).slice(0, 100),
+          stateName: String(cached.stateName || place.stateName || "").slice(0, 100),
+          weather: api.validateWeather({ current: {
+            temperature_2m: cached.weather.temperature,
+            apparent_temperature: cached.weather.apparentTemperature,
+            weather_code: cached.weather.weatherCode,
+            is_day: cached.weather.isDay ? 1 : 0,
+            time: cached.weather.observedAt
+          } })
+        };
+      });
+    var weatherPromise = cachedWeather
+      ? Promise.resolve(cachedWeather)
+      : api.fetchWeatherForCity(place.city, place.stateName);
+    var results = await Promise.all([
+      weatherPromise,
+      loadDailyHolidays(new Date()).catch(function () { return []; })
+    ]);
+    if (seq !== state.dailyRequestSeq) return;
+    var weatherResult = results[0];
+    var holidays = results[1];
+    if (!cachedWeather) {
+      api.writeCachedValue(store, weatherCacheKey, {
+        city: weatherResult.city,
+        stateName: weatherResult.stateName,
+        weather: weatherResult.weather
+      });
+    }
+    var now = new Date();
+    var holiday = api.holidayContext(holidays, now);
+    var suggestion = api.coffeeSuggestion({
+      temperature: weatherResult.weather.temperature,
+      apparentTemperature: weatherResult.weather.apparentTemperature,
+      weatherCode: weatherResult.weather.weatherCode,
+      isDay: weatherResult.weather.isDay,
+      date: now,
+      holiday: holiday
+    });
+    state.dailyResult = {
+      uf: place.uf,
+      stateName: weatherResult.stateName || place.stateName,
+      city: weatherResult.city || place.city,
+      cityId: place.cityId || null,
+      weather: weatherResult.weather,
+      holiday: holiday,
+      suggestion: suggestion
+    };
+    saveDailyPreference(state.dailyResult);
+    renderDailyResult();
+    setDailyStatus("");
+  } catch (err) {
+    if (seq !== state.dailyRequestSeq) return;
+    state.dailyResult = null;
+    renderDailyResult();
+    var manual = $("#dailyManualCity");
+    if (manual) manual.hidden = false;
+    setDailyStatus(err && err.code === "city_not_found"
+      ? "Não consegui localizar essa cidade com segurança. Confira o estado e tente digitar o nome de novo."
+      : "Não consegui consultar o clima agora. Tente de novo em instantes; as receitas continuam aqui embaixo.", true);
+  } finally {
+    if (seq === state.dailyRequestSeq) {
+      setBusy(form, false);
+      if (manualBtn) manualBtn.disabled = false;
+    }
+  }
+}
+function formatTemperature(value) {
+  return Number(value).toLocaleString("pt-BR", {
+    minimumFractionDigits: 0, maximumFractionDigits: 1
+  }) + " °C";
+}
+function renderDailyResult() {
+  var el = $("#dailyCoffeeResult");
+  if (!el) return;
+  var result = state.dailyResult;
+  if (!result) {
+    el.hidden = true;
+    el.innerHTML = "";
+    return;
+  }
+  var api = dailyApi();
+  var weather = result.weather;
+  var suggestion = result.suggestion;
+  var recipe = state.recipes.filter(function (item) {
+    return item.isOfficial && item.slug === suggestion.slug;
+  })[0];
+  el.innerHTML =
+    '<p class="daily-place">' + esc(result.city) + " · " + esc(result.uf) +
+      (suggestion.season ? " · " + esc(suggestion.season) : "") + "</p>" +
+    '<p class="daily-weather">' + esc(formatTemperature(weather.temperature)) +
+      " · sensação de " + esc(formatTemperature(weather.apparentTemperature)) +
+      " · " + esc(api ? api.weatherLabel(weather.weatherCode, weather.isDay) : "") + "</p>" +
+    '<p class="daily-suggestion"><strong>' + esc(suggestion.title) + ".</strong> " +
+      esc(suggestion.phrase) + "</p>" +
+    (suggestion.holidayPhrase
+      ? '<p class="daily-holiday">' + esc(suggestion.holidayPhrase) + "</p>" : "") +
+    (recipe
+      ? '<button class="ghost-btn" type="button" data-daily-recipe="' + esc(recipe.id) +
+        '">Ver a receita</button>'
+      : "");
+  el.hidden = false;
+  var button = el.querySelector("[data-daily-recipe]");
+  if (button) {
+    button.addEventListener("click", function () {
+      openRecipe(button.getAttribute("data-daily-recipe"));
+    });
+  }
+}
+function initDailyCoffee() {
+  var form = $("#dailyCoffeeForm");
+  var stateSelect = $("#dailyState");
+  var manualBtn = $("#dailyManualCityBtn");
+  if (!form || !stateSelect) return;
+  stateSelect.addEventListener("change", function () {
+    state.dailyResult = null;
+    renderDailyResult();
+    var manual = $("#dailyManualCity");
+    if (manual) manual.hidden = true;
+    if (!stateSelect.value) {
+      var citySelect = $("#dailyCity");
+      citySelect.innerHTML = '<option value="">Escolha o estado primeiro</option>';
+      citySelect.disabled = true;
+      setDailyStatus("Escolha estado e cidade para ver a sugestão.");
+      return;
+    }
+    setDailyStatus("Carregando cidades…");
+    loadDailyCities(stateSelect.value).then(function (cities) {
+      if (cities.length) setDailyStatus("Agora escolha a cidade.");
+    });
+  });
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var place = selectedDailyPlace();
+    if (!place) {
+      setDailyStatus("Escolha estado e cidade para ver a sugestão.", true);
+      return;
+    }
+    loadDailyCoffee(place, false);
+  });
+  if (manualBtn) {
+    manualBtn.addEventListener("click", function () {
+      var input = $("#dailyManualCityInput");
+      var place = selectedDailyPlace(input ? input.value : "");
+      if (!place) {
+        setDailyStatus("Escolha o estado e digite a cidade para continuar.", true);
+        if (input) input.focus();
+        return;
+      }
+      loadDailyCoffee(place, false);
+    });
+  }
+  loadDailyStates();
 }
 
 /* ---------- Leitura de dados ---------- */
@@ -285,19 +866,29 @@ function mapRecipe(row, profilesById) {
   };
 }
 var PHOTO_BUCKET = "fotos";
-function photoUrl(path) {
-  if (!path) return "";
-  if (/^https?:\/\//i.test(path)) return path;
-  if (!db) return "";
+var UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+function isOwnPhotoPath(path, ownerId) {
+  if (!path || !ownerId || !UUID_RE.test(ownerId)) return false;
+  var prefix = ownerId + "/";
+  if (path.indexOf(prefix) !== 0) return false;
+  var file = path.slice(prefix.length);
+  return /^[A-Za-z0-9][A-Za-z0-9_-]*(\.[A-Za-z0-9_-]+)*\.(jpg|jpeg|png|webp)$/i.test(file);
+}
+function photoUrl(path, ownerId) {
+  // Conteúdo de usuário nunca vira URL externa: só caminho próprio
+  // <uid>/arquivo.(jpg|jpeg|png|webp) dentro do bucket fotos.
+  var owner = ownerId || String(path || "").split("/")[0];
+  if (!isOwnPhotoPath(path, owner) || !db) return "";
   var res = db.storage.from(PHOTO_BUCKET).getPublicUrl(path);
   return (res && res.data && res.data.publicUrl) || "";
 }
 function recipeImage(r) {
-  if (r.imagePath) return photoUrl(r.imagePath);
-  if (r.slug && OFFICIAL_ORDER.indexOf(r.slug) !== -1) {
-    return "assets/recipes/" + r.slug + ".jpg";
+  if (r.isOfficial) {
+    // Foto oficial é só o arquivo local do slug conhecido.
+    return r.slug && OFFICIAL_ORDER.indexOf(r.slug) !== -1
+      ? "assets/recipes/" + r.slug + ".jpg" : "";
   }
-  return "";
+  return r.imagePath ? photoUrl(r.imagePath, r.authorId) : "";
 }
 function sortRecipes(list) {
   return list.slice().sort(function (a, b) {
@@ -357,6 +948,7 @@ async function loadPublicData() {
   } finally {
     state.loadingRecipes = false;
     renderRecipes();
+    renderDailyResult();
     if (state.currentRecipeId && $("#view-detail").classList.contains("active")) {
       openRecipe(state.currentRecipeId, true);
     }
@@ -367,7 +959,7 @@ async function loadPrivateData() {
   state.favorites = [];
   state.journey = [];
   state.profile = null;
-  if (!db || !state.user) { renderAll(); return; }
+  if (!db || !state.user || state.passwordRecovery) { renderAll(); return; }
   try {
     var results = await Promise.all([
       db.from("profiles").select("*").eq("id", state.user.id).maybeSingle(),
@@ -400,16 +992,29 @@ function renderAll() {
 /* ---------- Autenticação ---------- */
 function renderAuthState() {
   var logged = !!state.user;
+  var recovery = !!state.passwordRecovery;
   var name = displayName();
-  $("#authStatus").textContent = logged
-    ? "Logado como " + (name || state.user.email || "você") + "."
-    : "Você está navegando como visitante.";
-  $("#authNavBtn").textContent = logged ? "Minha conta" : "Entrar / criar conta";
+  $("#authStatus").textContent = recovery
+    ? "Recuperação de senha em andamento."
+    : logged
+      ? "Logado como " + (name || state.user.email || "você") + "."
+      : "Você está navegando como visitante.";
+  $("#authNavBtn").textContent = recovery
+    ? "Concluir troca de senha"
+    : logged ? "Minha conta" : "Entrar / criar conta";
+  $all(".nav-btn").forEach(function (b) {
+    b.disabled = recovery && b.getAttribute("data-view") !== "profile";
+  });
 
-  $("#authCard").hidden = logged;
-  $("#accountCard").hidden = !logged;
-  $("#profileForm").hidden = !logged;
-  if (logged) {
+  // Na recuperação de senha existe uma sessão temporária, mas a tela
+  // certa é a de criar nova senha — não a conta/perfil normais.
+  $("#authCard").hidden = logged && !recovery;
+  $("#accountCard").hidden = !logged || recovery;
+  $("#profileForm").hidden = !logged || recovery;
+  if (recovery) {
+    $("#profileIntro").textContent =
+      "Você abriu o link de recuperação de senha. Crie uma nova senha para voltar a entrar.";
+  } else if (logged) {
     $("#accountInfo").textContent =
       "Logado como " + (name ? name + " (" + state.user.email + ")" : state.user.email) +
       (state.profile ? " — " + profileTypeLabel(state.profile.profile_type) + "." : ".");
@@ -420,19 +1025,21 @@ function renderAuthState() {
       "Entre ou crie sua conta para publicar receitas, opinar, favoritar e registrar sua trajetória. Barista e consumidor têm as mesmas permissões.";
   }
 
-  $("#publishGate").hidden = logged;
-  $("#publishForm").hidden = !logged;
-  $("#journeyGate").hidden = logged;
-  $("#journeyForm").hidden = !logged;
-  $("#emptyTimeline").hidden = !logged || state.journey.length > 0;
-  $("#timeline").hidden = !logged;
+  $("#publishGate").hidden = logged || recovery;
+  $("#publishForm").hidden = !logged || recovery;
+  $("#journeyGate").hidden = logged || recovery;
+  $("#journeyForm").hidden = !logged || recovery;
+  $("#emptyTimeline").hidden = !logged || recovery || state.journey.length > 0;
+  $("#timeline").hidden = !logged || recovery;
 
-  // "Publicar receita" e "Minha trajetória" só existem para quem tem perfil.
-  $all("[data-auth-only]").forEach(function (b) { b.hidden = !logged; });
+  // "Publicar receita" e "Minha trajetória" só existem para quem tem
+  // perfil e não está numa sessão temporária de recuperação.
+  $all("[data-auth-only]").forEach(function (b) { b.hidden = !logged || recovery; });
   var gate = $("#cantinhoGate"), cform = $("#cantinhoForm");
-  if (gate) gate.hidden = logged;
-  if (cform) cform.hidden = !logged;
-  if (!logged && (currentViewName() === "publish" || currentViewName() === "journey")) {
+  if (gate) gate.hidden = logged || recovery;
+  if (cform) cform.hidden = !logged || recovery;
+  if (recovery && currentViewName() !== "profile") showView("profile");
+  else if (!logged && (currentViewName() === "publish" || currentViewName() === "journey")) {
     showView("home");
   }
 }
@@ -442,34 +1049,193 @@ async function handleSession(session) {
   var user = session ? session.user : null;
   var userId = user ? user.id : null;
   state.user = user;
+  if (!user) {
+    state.passwordRecovery = false;
+    state.recoveryUserId = null;
+  } else if (state.passwordRecovery && state.recoveryUserId &&
+             state.recoveryUserId !== userId) {
+    // Sessão normal de outra pessoa não herda o estado de recuperação.
+    state.passwordRecovery = false;
+    state.recoveryUserId = null;
+  }
   if (userId === lastUserId) { renderAuthState(); return; }
   lastUserId = userId;
   await loadPrivateData();
 }
 
+function enterPasswordRecovery(session) {
+  var user = session && session.user ? session.user : state.user;
+  if (!user) return false;
+  state.user = user;
+  state.passwordRecovery = true;
+  state.recoveryUserId = user.id;
+  showAuthPanel("newPassword", true);
+  renderAuthState();
+  showView("profile");
+  setStatus("#authMessage", "Link de recuperação reconhecido. Crie sua nova senha abaixo.");
+  var input = $("#newPasswordForm input[name=password]");
+  if (input) setTimeout(function () { input.focus(); }, 80);
+  return true;
+}
+
 async function initAuth() {
-  if (!db) { renderAuthState(); return; }
-  db.auth.onAuthStateChange(function (_event, session) {
+  if (!db) {
+    if (initialAuthReturn.type === "recovery") {
+      state.passwordRecovery = false;
+      state.recoveryUserId = null;
+      showAuthPanel(PASSWORD_RECOVERY_ENABLED ? "recovery" : "login", true);
+      showView("profile");
+      setStatus("#authMessage", dbError, true);
+    }
+    renderAuthState();
+    return;
+  }
+  db.auth.onAuthStateChange(function (event, session) {
     // setTimeout: não chamar o Supabase direto dentro do callback.
-    setTimeout(function () { handleSession(session); }, 0);
+    setTimeout(function () {
+      if (event === "PASSWORD_RECOVERY") {
+        if (enterPasswordRecovery(session)) handleSession(session);
+        return;
+      }
+      handleSession(session);
+    }, 0);
   });
   try {
     var res = await db.auth.getSession();
     if (res.error) throw res.error;
     await handleSession(res.data.session);
+    if (initialAuthReturn.type === "recovery") {
+      if (res.data.session) {
+        enterPasswordRecovery(res.data.session);
+      } else {
+        state.passwordRecovery = false;
+        state.recoveryUserId = null;
+        showAuthPanel(PASSWORD_RECOVERY_ENABLED ? "recovery" : "login", true);
+        showView("profile");
+        setStatus("#authMessage", PASSWORD_RECOVERY_ENABLED
+          ? "Esse link de recuperação expirou ou já foi usado. Peça um novo link abaixo."
+          : "Esse link de recuperação não está mais válido e a recuperação por e-mail ainda não está ativa.", true);
+        cleanAuthUrl();
+        renderAuthState();
+      }
+    } else if (initialAuthReturn.error || initialAuthReturn.errorCode) {
+      showAuthPanel("login", true);
+      showView("profile");
+      setStatus("#authMessage", friendlyError({
+        message: initialAuthReturn.errorDescription || initialAuthReturn.error,
+        code: initialAuthReturn.errorCode
+      }, "Esse link não funcionou. Peça um novo link e tente de novo."), true);
+      cleanAuthUrl();
+    } else if (initialAuthReturn.type === "signup" && res.data.session) {
+      showView("profile");
+      toast("E-mail confirmado! Você já está logado.");
+      cleanAuthUrl();
+    }
   } catch (err) {
+    if (initialAuthReturn.type === "recovery") {
+      state.passwordRecovery = false;
+      state.recoveryUserId = null;
+      showAuthPanel(PASSWORD_RECOVERY_ENABLED ? "recovery" : "login", true);
+      showView("profile");
+      setStatus("#authMessage",
+        friendlyError(err, PASSWORD_RECOVERY_ENABLED
+          ? "Esse link de recuperação não funcionou. Peça um novo link abaixo."
+          : "Esse link de recuperação não funcionou e a recuperação por e-mail ainda não está ativa."), true);
+      cleanAuthUrl();
+    }
     renderAuthState();
   }
 }
 
-function switchAuthTab(which) {
-  $all("[data-auth-tab]").forEach(function (b) {
-    b.classList.toggle("active", b.getAttribute("data-auth-tab") === which);
+var AUTH_PANELS = {
+  login: "#loginForm",
+  signup: "#signupForm",
+  recovery: "#recoveryForm",
+  resend: "#resendForm",
+  newPassword: "#newPasswordForm"
+};
+function prefillAuthEmail(email) {
+  var value = String(email || "").trim();
+  if (!value) return;
+  ["#loginForm", "#signupForm", "#recoveryForm", "#resendForm"].forEach(function (sel) {
+    var form = $(sel);
+    if (form && form.email && !form.email.value) form.email.value = value;
   });
-  $("#loginForm").hidden = which !== "login";
-  $("#signupForm").hidden = which !== "signup";
-  setStatus("#authMessage", "");
 }
+function currentAuthEmail() {
+  var selectors = ["#loginForm", "#signupForm", "#resendForm", "#recoveryForm"];
+  for (var i = 0; i < selectors.length; i++) {
+    var form = $(selectors[i]);
+    if (form && form.email && form.email.value.trim()) return form.email.value.trim();
+  }
+  return "";
+}
+function applyAuthFeatureVisibility() {
+  $all('[data-auth-feature="recovery"]').forEach(function (b) {
+    b.hidden = !PASSWORD_RECOVERY_ENABLED;
+  });
+  $all('[data-auth-feature="resend"]').forEach(function (b) {
+    b.hidden = !EMAIL_CONFIRMATION_ENABLED;
+  });
+  var hint = $("#signupEmailHint");
+  if (hint) {
+    hint.textContent = EMAIL_CONFIRMATION_ENABLED
+      ? "Depois de criar a conta, confirme seu e-mail pelo link que enviaremos antes de entrar."
+      : "Ao criar a conta, você já entra direto. A confirmação por e-mail ainda não está ativa.";
+  }
+}
+function setAuthPanelDisabled(which, disabled) {
+  var form = $(AUTH_PANELS[which]);
+  if (!form) return;
+  $all("input, select, textarea, button[type=submit]").forEach(function (el) {
+    if (form.contains(el)) el.disabled = !!disabled;
+  });
+  var notice = which === "recovery" ? $("#recoveryDisabledNotice")
+    : which === "resend" ? $("#resendDisabledNotice") : null;
+  if (notice) notice.hidden = !disabled;
+  var intro = which === "recovery" ? $("#recoveryIntro")
+    : which === "resend" ? $("#resendIntro") : null;
+  if (intro) intro.hidden = !!disabled;
+}
+function showAuthPanel(which, keepMessage) {
+  if (!AUTH_PANELS[which]) which = "login";
+  if (which === "newPassword" && !state.passwordRecovery &&
+      initialAuthReturn.type !== "recovery") {
+    which = "login";
+    if (!keepMessage) {
+      setTimeout(function () {
+        setStatus("#authMessage", "Para trocar a senha, abra um link válido de recuperação.", true);
+      }, 0);
+    }
+  }
+  prefillAuthEmail(currentAuthEmail());
+  state.authPanel = which;
+  Object.keys(AUTH_PANELS).forEach(function (key) {
+    var form = $(AUTH_PANELS[key]);
+    if (form) form.hidden = key !== which;
+  });
+  $all("[data-auth-tab]").forEach(function (b) {
+    var tab = b.getAttribute("data-auth-tab");
+    var selected = tab === which;
+    b.classList.toggle("active", selected);
+    b.setAttribute("aria-selected", selected ? "true" : "false");
+    b.tabIndex = selected ? 0 : -1;
+  });
+  var tabs = $(".auth-tabs");
+  if (tabs) tabs.hidden = which !== "login" && which !== "signup";
+  setAuthPanelDisabled("recovery", !PASSWORD_RECOVERY_ENABLED);
+  setAuthPanelDisabled("resend", !EMAIL_CONFIRMATION_ENABLED);
+  if (!keepMessage) setStatus("#authMessage", "");
+  if ((which !== "recovery" || PASSWORD_RECOVERY_ENABLED) &&
+      (which !== "resend" || EMAIL_CONFIRMATION_ENABLED)) {
+    ensureTurnstile(which);
+  }
+  var form = $(AUTH_PANELS[which]);
+  var first = form && form.querySelector(
+    "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)");
+  if (first && which !== "login") setTimeout(function () { first.focus(); }, 60);
+}
+function switchAuthTab(which) { showAuthPanel(which); }
 
 async function onLogin(ev) {
   ev.preventDefault();
@@ -480,20 +1246,37 @@ async function onLogin(ev) {
     f.email.focus();
     return;
   }
+  var captchaToken = "";
+  try { captchaToken = captchaTokenFor("login"); }
+  catch (err) { setStatus("#authMessage", err.message, true); return; }
   setBusy(f, true); setStatus("#authMessage", "Entrando…");
   try {
-    var res = await db.auth.signInWithPassword({
+    var credentials = {
       email: f.email.value.trim(),
       password: f.password.value
-    });
+    };
+    if (captchaToken) credentials.options = { captchaToken: captchaToken };
+    var res = await db.auth.signInWithPassword(credentials);
     if (res.error) throw res.error;
     f.reset();
     setStatus("#authMessage", "");
     toast("Bem-vindo de volta ao Coffee Hub!");
     showView("home");
   } catch (err) {
+    var email = f.email.value.trim();
+    var notConfirmed = /email not confirmed|email_not_confirmed/i.test(
+      ((err && err.message) || "") + " " + ((err && err.code) || ""));
     setStatus("#authMessage", friendlyError(err, "Não consegui entrar. Confira e-mail e senha e tente de novo."), true);
-  } finally { setBusy(f, false); }
+    if (notConfirmed && EMAIL_CONFIRMATION_ENABLED) {
+      prefillAuthEmail(email);
+      showAuthPanel("resend", true);
+      var resendEmail = $("#resendForm input[name=email]");
+      if (resendEmail) resendEmail.value = email;
+    }
+  } finally {
+    setBusy(f, false);
+    resetTurnstile("login");
+  }
 }
 
 async function onSignup(ev) {
@@ -513,39 +1296,242 @@ async function onSignup(ev) {
   }
   var badName = offensiveIn([f.name.value]);
   if (badName) { setStatus("#authMessage", badName, true); return; }
-  setBusy(f, true); setStatus("#authMessage", "Criando sua conta…");
+  var captchaToken = "";
+  try { captchaToken = captchaTokenFor("signup"); }
+  catch (err) { setStatus("#authMessage", err.message, true); return; }
+  var email = f.email.value.trim();
+  var passwordSafety = { status: "unavailable" };
+  var resetCaptcha = true;
+  setBusy(f, true); setStatus("#authMessage", "Conferindo a segurança da senha…");
   try {
+    passwordSafety = await checkPasswordSafety(f.password.value);
+    if (passwordSafety.status === "pwned") {
+      resetCaptcha = false;
+      setStatus("#authMessage", PWNED_PASSWORD_MESSAGE, true);
+      f.password.focus();
+      return;
+    }
+    setStatus("#authMessage", "Criando sua conta…");
+    var options = {
+      data: {
+        display_name: f.name.value.trim(),
+        profile_type: f.type.value
+      },
+      emailRedirectTo: authRedirectUrl()
+    };
+    if (captchaToken) options.captchaToken = captchaToken;
     var res = await db.auth.signUp({
-      email: f.email.value.trim(),
+      email: email,
       password: f.password.value,
-      options: {
-        data: {
-          display_name: f.name.value.trim(),
-          profile_type: f.type.value
-        },
-        emailRedirectTo: window.location.href.split("#")[0]
-      }
+      options: options
     });
     if (res.error) throw res.error;
     if (res.data.session) {
       f.reset();
       setStatus("#authMessage", "");
-      toast("Conta criada! Bem-vindo ao Coffee Hub.");
+      toast(passwordSafety.status === "unavailable"
+        ? "Conta criada! Bem-vindo ao Coffee Hub. " + PWNED_UNAVAILABLE_NOTE
+        : "Conta criada! Bem-vindo ao Coffee Hub.");
       showView("home");
-    } else {
-      // Confirmação de e-mail ligada: ainda NÃO está logado.
+    } else if (EMAIL_CONFIRMATION_ENABLED) {
+      // Confirmação ligada: ainda NÃO está logado. Deixa o reenvio
+      // aberto e preenchido para o caso de o link não chegar.
       f.reset();
-      switchAuthTab("login");
+      showAuthPanel("resend", true);
+      var resendEmail = $("#resendForm input[name=email]");
+      if (resendEmail) resendEmail.value = email;
       setStatus("#authMessage",
-        "Conta criada! Enviamos um e-mail de confirmação: abra a mensagem, confirme seu e-mail e depois entre aqui com e-mail e senha.");
+        "Conta criada! Enviamos um e-mail de confirmação para " + email +
+        ". Abra a mensagem, confirme seu e-mail e depois entre aqui. " +
+        "Se não chegar, confira o spam ou peça um novo link abaixo." +
+        (passwordSafety.status === "unavailable" ? " " + PWNED_UNAVAILABLE_NOTE : ""));
       toast("Confirme seu e-mail para entrar.");
+    } else {
+      // Sem sessão mas também sem confirmação ativa: não prometer
+      // e-mail nenhum. Orienta entrar e expõe a inconsistência.
+      f.reset();
+      showAuthPanel("login", true);
+      prefillAuthEmail(email);
+      setStatus("#authMessage",
+        "Conta criada, mas a sessão não começou automaticamente. Entre com seu e-mail e senha; nenhum e-mail de confirmação foi enviado." +
+        (passwordSafety.status === "unavailable" ? " " + PWNED_UNAVAILABLE_NOTE : ""), true);
     }
   } catch (err) {
     setStatus("#authMessage", friendlyError(err, "Não consegui criar sua conta. Tente de novo em instantes."), true);
+  } finally {
+    setBusy(f, false);
+    if (resetCaptcha) resetTurnstile("signup");
+  }
+}
+
+function isAccountExistenceError(err) {
+  var all = ((err && err.message) || "") + " " + ((err && err.code) || "");
+  return /user not found|no user|not found|already confirmed|email.*already.*confirm/i.test(all);
+}
+
+async function onResendConfirmation(ev) {
+  ev.preventDefault();
+  if (!EMAIL_CONFIRMATION_ENABLED) {
+    showAuthPanel("resend", true);
+    setStatus("#authMessage", "Confirmação de e-mail ainda não está ativa, então não há link para reenviar.", true);
+    return;
+  }
+  if (!db) { setStatus("#authMessage", dbError, true); return; }
+  var f = ev.target;
+  if (!isValidEmail(f.email.value)) {
+    setStatus("#authMessage", INVALID_EMAIL_MESSAGE, true);
+    f.email.focus();
+    return;
+  }
+  var captchaToken = "";
+  try { captchaToken = captchaTokenFor("resend"); }
+  catch (err) { setStatus("#authMessage", err.message, true); return; }
+  setBusy(f, true); setStatus("#authMessage", "Pedindo um novo link de confirmação…");
+  try {
+    var options = { emailRedirectTo: authRedirectUrl() };
+    if (captchaToken) options.captchaToken = captchaToken;
+    var res = await db.auth.resend({
+      type: "signup",
+      email: f.email.value.trim(),
+      options: options
+    });
+    if (res.error) throw res.error;
+    setStatus("#authMessage",
+      "Se houver uma conta aguardando confirmação com esse e-mail, enviamos um novo link. Confira sua caixa de entrada e o spam.");
+  } catch (err) {
+    if (isAccountExistenceError(err)) {
+      setStatus("#authMessage",
+        "Se houver uma conta aguardando confirmação com esse e-mail, enviamos um novo link. Confira sua caixa de entrada e o spam.");
+    } else {
+      setStatus("#authMessage",
+        friendlyError(err, "Não consegui pedir um novo link agora. Tente de novo em alguns minutos."), true);
+    }
+  } finally {
+    setBusy(f, false);
+    resetTurnstile("resend");
+  }
+}
+
+async function onPasswordRecoveryRequest(ev) {
+  ev.preventDefault();
+  if (!PASSWORD_RECOVERY_ENABLED) {
+    showAuthPanel("recovery", true);
+    setStatus("#authMessage", "Recuperação de senha por e-mail ainda não está ativa.", true);
+    return;
+  }
+  if (!db) { setStatus("#authMessage", dbError, true); return; }
+  var f = ev.target;
+  if (!isValidEmail(f.email.value)) {
+    setStatus("#authMessage", INVALID_EMAIL_MESSAGE, true);
+    f.email.focus();
+    return;
+  }
+  var captchaToken = "";
+  try { captchaToken = captchaTokenFor("recovery"); }
+  catch (err) { setStatus("#authMessage", err.message, true); return; }
+  setBusy(f, true); setStatus("#authMessage", "Pedindo o link de recuperação…");
+  try {
+    var options = { redirectTo: authRedirectUrl() };
+    if (captchaToken) options.captchaToken = captchaToken;
+    var res = await db.auth.resetPasswordForEmail(f.email.value.trim(), options);
+    if (res.error) throw res.error;
+    setStatus("#authMessage",
+      "Se houver uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira sua caixa de entrada e o spam.");
+  } catch (err) {
+    if (isAccountExistenceError(err)) {
+      setStatus("#authMessage",
+        "Se houver uma conta com esse e-mail, enviamos um link para criar uma nova senha. Confira sua caixa de entrada e o spam.");
+    } else {
+      setStatus("#authMessage",
+        friendlyError(err, "Não consegui pedir o link de recuperação agora. Tente de novo em alguns minutos."), true);
+    }
+  } finally {
+    setBusy(f, false);
+    resetTurnstile("recovery");
+  }
+}
+
+async function onNewPassword(ev) {
+  ev.preventDefault();
+  if (!state.passwordRecovery || !state.user ||
+      state.recoveryUserId !== state.user.id) {
+    setStatus("#authMessage", "Esse link de recuperação não está válido nesta sessão. Entre normalmente ou peça um novo link quando a recuperação estiver ativa.", true);
+    showAuthPanel("login", true);
+    return;
+  }
+  if (!db) { setStatus("#authMessage", dbError, true); return; }
+  var f = ev.target;
+  var badPassword = passwordProblem(f.password.value);
+  if (badPassword) {
+    setStatus("#authMessage", badPassword, true);
+    f.password.focus();
+    return;
+  }
+  if (f.password.value !== f.passwordConfirm.value) {
+    setStatus("#authMessage", "As senhas não conferem. Digite a mesma senha nos dois campos.", true);
+    f.passwordConfirm.focus();
+    return;
+  }
+  var passwordSafety = { status: "unavailable" };
+  setBusy(f, true); setStatus("#authMessage", "Conferindo a segurança da nova senha…");
+  try {
+    passwordSafety = await checkPasswordSafety(f.password.value);
+    if (passwordSafety.status === "pwned") {
+      setStatus("#authMessage", PWNED_PASSWORD_MESSAGE, true);
+      f.password.focus();
+      return;
+    }
+    setStatus("#authMessage", "Salvando sua nova senha…");
+    var res = await db.auth.updateUser({ password: f.password.value });
+    if (res.error) throw res.error;
+    f.reset();
+    state.passwordRecovery = false;
+    state.recoveryUserId = null;
+    cleanAuthUrl();
+    // Encerra a sessão temporária do link: a pessoa entra de novo já
+    // com a senha nova, sem deixar sessão de recuperação aberta.
+    try { await db.auth.signOut(); } catch (e) { /* senha já foi trocada */ }
+    state.user = null;
+    lastUserId = null;
+    showAuthPanel("login", true);
+    renderAuthState();
+    setStatus("#authMessage", "Senha alterada! Entre agora com sua nova senha." +
+      (passwordSafety.status === "unavailable" ? " " + PWNED_UNAVAILABLE_NOTE : ""));
+    toast("Nova senha salva.");
+    var email = $("#loginForm input[name=email]");
+    if (email) setTimeout(function () { email.focus(); }, 60);
+  } catch (err) {
+    setStatus("#authMessage",
+      friendlyError(err, PASSWORD_RECOVERY_ENABLED
+        ? "Não consegui salvar a nova senha. Peça um novo link de recuperação e tente de novo."
+        : "Não consegui salvar a nova senha. Abra o link de recuperação de novo e tente outra vez."), true);
   } finally { setBusy(f, false); }
 }
 
+async function onCancelRecovery() {
+  if (!state.passwordRecovery) {
+    showAuthPanel("login", true);
+    return;
+  }
+  var recoveryUserId = state.recoveryUserId;
+  var shouldSignOut = !!(db && state.user && recoveryUserId === state.user.id);
+  state.passwordRecovery = false;
+  state.recoveryUserId = null;
+  cleanAuthUrl();
+  if (shouldSignOut) {
+    try { await db.auth.signOut(); } catch (e) { /* volta para a tela de login mesmo assim */ }
+    state.user = null;
+    lastUserId = null;
+  }
+  showAuthPanel("login", true);
+  renderAuthState();
+  setStatus("#authMessage", PASSWORD_RECOVERY_ENABLED
+    ? "Recuperação cancelada. Se precisar, peça um novo link em “Esqueci minha senha”."
+    : "Recuperação cancelada.");
+}
+
 async function onLogout() {
+  if (state.passwordRecovery) { await onCancelRecovery(); return; }
   if (!db) return;
   try {
     var res = await db.auth.signOut();
@@ -661,13 +1647,17 @@ function openRecipe(id, keepRating) {
   var avg = averageRating(id);
 
   var opinionBlock;
-  if (state.user) {
+  if (state.passwordRecovery) {
+    opinionBlock =
+      '<div class="notice" style="margin-top:16px"><p>Conclua ou cancele a troca de senha para continuar.</p>' +
+      '<button class="primary-btn" type="button" data-go-auth>Voltar à troca de senha</button></div>';
+  } else if (state.user) {
     opinionBlock =
       '<form id="opinionForm" class="form" style="margin-top:16px">' +
       "<label>" + (mine ? "Sua nota (você pode atualizar sua opinião)" : "Sua nota") + "</label>" +
       '<div class="stars-input" id="starsInput">' +
       [1, 2, 3, 4, 5].map(function (n) {
-        return '<button type="button" data-star="' + n + '" aria-label="' + n + ' de 5">★</button>';
+        return '<button type="button" data-star="' + n + '" aria-label="' + n + ' de 5" aria-pressed="false">★</button>';
       }).join("") + "</div>" +
       '<label>Sua opinião<textarea name="comment" rows="2" maxlength="400" required placeholder="O que achou dessa receita?">' +
       esc(mine ? mine.comment : "") + "</textarea></label>" +
@@ -712,7 +1702,9 @@ function openRecipe(id, keepRating) {
 
   function paintStars() {
     $all("#starsInput button").forEach(function (b) {
+      var selected = Number(b.getAttribute("data-star")) === state.pendingRating;
       b.classList.toggle("on", Number(b.getAttribute("data-star")) <= state.pendingRating);
+      b.setAttribute("aria-pressed", selected ? "true" : "false");
     });
   }
   paintStars();
@@ -729,6 +1721,7 @@ function openRecipe(id, keepRating) {
 }
 
 async function toggleFavorite(id) {
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("favoritar receitas"); return; }
   if (!db) { toast(dbError); return; }
   var btn = $("#favBtn");
@@ -757,6 +1750,7 @@ async function toggleFavorite(id) {
 
 async function onOpinion(ev, recipeId) {
   ev.preventDefault();
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("opinar nas receitas"); return; }
   var f = ev.target;
   var comment = f.comment.value.trim(); if (!comment) return;
@@ -789,25 +1783,144 @@ async function onOpinion(ev, recipeId) {
   }
 }
 
-/* ---------- Fotos (Supabase Storage, bucket "fotos") ---------- */
-var MAX_PHOTO_BYTES = 5 * 1024 * 1024;
-var PHOTO_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+/* ---------- Fotos (Supabase Storage, bucket "fotos") ----------
+   Antes do upload, a imagem é decodificada e redesenhada num canvas:
+   isso respeita a orientação, limita o tamanho e gera um arquivo novo
+   SEM metadados EXIF (inclusive possível localização). Se não der para
+   reprocessar, o original NÃO é enviado. GIF não é aceito: achatar a
+   animação no canvas seria silencioso e imprevisível, então pedimos
+   JPG, PNG ou WebP. */
+var MAX_SOURCE_PHOTO_BYTES = 5 * 1024 * 1024;
+var MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+var MAX_PHOTO_DIMENSION = 1600;
+var PHOTO_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
 function validatePhoto(file, required) {
   if (!file) return required ? "Escolha uma foto para publicar." : "";
-  if (!PHOTO_TYPES[file.type]) {
-    return "Esse arquivo não é uma imagem válida. Use JPG, PNG, WebP ou GIF.";
+  if (file.type === "image/gif") {
+    return "GIF não é aceito para não perder a animação nem manter metadados. Use JPG, PNG ou WebP.";
   }
-  if (file.size > MAX_PHOTO_BYTES) {
-    return "A foto é grande demais (máximo de 5 MB). Escolha uma imagem menor.";
+  if (!PHOTO_TYPES[file.type]) {
+    return "Esse arquivo não é uma imagem válida. Use JPG, PNG ou WebP.";
+  }
+  if (file.size > MAX_SOURCE_PHOTO_BYTES) {
+    return "A foto original é grande demais (máximo de 5 MB). Escolha uma imagem menor.";
   }
   return "";
 }
-async function uploadPhoto(file, folder) {
-  var ext = PHOTO_TYPES[file.type] || "jpg";
+function photoTargetSize(width, height, maxDimension) {
+  var w = Math.max(1, Math.round(width || 1));
+  var h = Math.max(1, Math.round(height || 1));
+  var max = maxDimension || MAX_PHOTO_DIMENSION;
+  var scale = Math.min(1, max / Math.max(w, h));
+  return {
+    width: Math.max(1, Math.round(w * scale)),
+    height: Math.max(1, Math.round(h * scale))
+  };
+}
+function safePhotoBaseName(name) {
+  var base = String(name || "foto").replace(/\.[^.]*$/, "");
+  if (base.normalize) base = base.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  base = base.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  return (base || "foto").slice(0, 40);
+}
+async function decodePhoto(file) {
+  if (window.createImageBitmap) {
+    try {
+      return await window.createImageBitmap(file, { imageOrientation: "from-image" });
+    } catch (e) {
+      // Alguns navegadores não aceitam a opção; tenta o caminho simples.
+      try { return await window.createImageBitmap(file); } catch (e2) { /* cai para <img> */ }
+    }
+  }
+  var url = URL.createObjectURL(file);
+  try {
+    var img = new Image();
+    img.decoding = "async";
+    await new Promise(function (resolve, reject) {
+      img.onload = resolve;
+      img.onerror = function () { reject(new Error("photo_decode_failed")); };
+      img.src = url;
+    });
+    return img;
+  } finally {
+    // O desenho acontece logo depois; revogar aqui é seguro nos
+    // navegadores atuais porque a imagem já foi decodificada.
+    setTimeout(function () { URL.revokeObjectURL(url); }, 0);
+  }
+}
+function canvasToBlob(canvas, type, quality) {
+  return new Promise(function (resolve) {
+    if (!canvas.toBlob) { resolve(null); return; }
+    canvas.toBlob(function (blob) { resolve(blob); }, type, quality);
+  });
+}
+async function preparePhoto(file) {
+  var problem = validatePhoto(file, true);
+  if (problem) throw new Error(problem);
+  var source = null;
+  try {
+    source = await decodePhoto(file);
+    var sourceWidth = source.naturalWidth || source.width;
+    var sourceHeight = source.naturalHeight || source.height;
+    if (!sourceWidth || !sourceHeight) throw new Error("photo_decode_failed");
+
+    // JPEG continua JPEG; PNG/WebP viram WebP (preserva transparência)
+    // quando o navegador sabe gerar WebP, senão PNG.
+    var preferredType = file.type === "image/jpeg" ? "image/jpeg" : "image/webp";
+    var attempts = [
+      { max: MAX_PHOTO_DIMENSION, quality: 0.86 },
+      { max: MAX_PHOTO_DIMENSION, quality: 0.72 },
+      { max: 1280, quality: 0.72 },
+      { max: 1024, quality: 0.62 },
+      { max: 800, quality: 0.55 },
+      { max: 640, quality: 0.5 }
+    ];
+    for (var i = 0; i < attempts.length; i++) {
+      var size = photoTargetSize(sourceWidth, sourceHeight, attempts[i].max);
+      var canvas = document.createElement("canvas");
+      canvas.width = size.width;
+      canvas.height = size.height;
+      var ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("photo_canvas_failed");
+      if (preferredType === "image/jpeg") {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, size.width, size.height);
+      }
+      ctx.drawImage(source, 0, 0, size.width, size.height);
+      var blob = await canvasToBlob(canvas, preferredType, attempts[i].quality);
+      if ((!blob || blob.type !== preferredType) && preferredType === "image/webp") {
+        blob = await canvasToBlob(canvas, "image/png");
+      }
+      if (!blob || !PHOTO_TYPES[blob.type]) continue;
+      if (blob.size > MAX_PHOTO_BYTES) continue;
+      var ext = PHOTO_TYPES[blob.type];
+      var name = safePhotoBaseName(file.name) + "." + ext;
+      try {
+        return new File([blob], name, { type: blob.type, lastModified: Date.now() });
+      } catch (e) {
+        blob.name = name;
+        return blob;
+      }
+    }
+    throw new Error("Não consegui preparar essa foto dentro do limite de 3 MB. Escolha uma imagem menor.");
+  } catch (err) {
+    if (err && /^(Esse arquivo|GIF não|A foto original é grande|Não consegui preparar)/.test(err.message || "")) {
+      throw err;
+    }
+    throw new Error("Não consegui ler essa foto para remover os metadados. Tente outra imagem em JPG, PNG ou WebP.");
+  } finally {
+    if (source && source.close) source.close();
+  }
+}
+async function uploadPhoto(file, folder, onStatus) {
+  if (onStatus) onStatus("Preparando a foto (sem metadados)…");
+  var prepared = await preparePhoto(file);
+  var ext = PHOTO_TYPES[prepared.type] || "jpg";
   var path = state.user.id + "/" + folder + "-" + Date.now() + "-" +
     Math.random().toString(36).slice(2, 8) + "." + ext;
-  var res = await db.storage.from(PHOTO_BUCKET).upload(path, file, {
-    contentType: file.type, upsert: false
+  if (onStatus) onStatus("Enviando a foto…");
+  var res = await db.storage.from(PHOTO_BUCKET).upload(path, prepared, {
+    contentType: prepared.type, upsert: false
   });
   if (res.error) throw res.error;
   return path;
@@ -818,15 +1931,18 @@ async function removePhoto(path) {
 }
 function photoErrorMessage(err, fallback) {
   var m = (err && err.message) ? String(err.message) : "";
+  if (/^(Esse arquivo|GIF não|A foto original é grande|Não consegui preparar|Não consegui ler essa foto)/.test(m)) {
+    return m;
+  }
   if (/bucket not found/i.test(m)) {
     return "O envio de fotos ainda não está disponível por aqui. " +
       "Tente publicar sem foto por enquanto.";
   }
   if (/payload too large|entity too large/i.test(m)) {
-    return "A foto é grande demais (máximo de 5 MB). Escolha uma imagem menor.";
+    return "A foto preparada passou de 3 MB. Escolha uma imagem menor.";
   }
   if (/mime type|invalid.*type/i.test(m)) {
-    return "Esse arquivo não é uma imagem válida. Use JPG, PNG, WebP ou GIF.";
+    return "Esse arquivo não é uma imagem válida. Use JPG, PNG ou WebP.";
   }
   return friendlyError(err, fallback);
 }
@@ -835,14 +1951,35 @@ function photoErrorMessage(err, fallback) {
 function lines(text) {
   return text.split("\n").map(function (s) { return s.trim(); }).filter(Boolean);
 }
+function recipePayloadProblem(ingredients, steps) {
+  function check(items, label, maxItem, maxTotal) {
+    if (!items.length) return "Preencha " + label + ", um por linha.";
+    if (items.length > 30) return "Use no máximo 30 itens em " + label + ".";
+    var total = 0;
+    for (var i = 0; i < items.length; i++) {
+      total += items[i].length;
+      if (items[i].length > maxItem) {
+        return "Cada item de " + label + " pode ter no máximo " + maxItem + " caracteres.";
+      }
+    }
+    if (total > maxTotal) {
+      return "O total de " + label + " passou de " + maxTotal + " caracteres. Resuma um pouco.";
+    }
+    return "";
+  }
+  return check(ingredients, "ingredientes", 160, 3000) ||
+    check(steps, "passo a passo", 600, 8000);
+}
 async function onPublish(ev) {
   ev.preventDefault();
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("publicar uma receita"); return; }
   var f = ev.target;
   var ingredients = lines(f.ingredients.value);
   var steps = lines(f.steps.value);
-  if (!ingredients.length || !steps.length) {
-    setStatus("#publishStatus", "Preencha ingredientes e passo a passo, um por linha.", true);
+  var payloadProblem = recipePayloadProblem(ingredients, steps);
+  if (payloadProblem) {
+    setStatus("#publishStatus", payloadProblem, true);
     return;
   }
   var bad = offensiveIn([f.title.value, f.method.value, f.time.value,
@@ -856,8 +1993,9 @@ async function onPublish(ev) {
   var uploadedPath = "";
   try {
     if (photo) {
-      setStatus("#publishStatus", "Enviando a foto…");
-      uploadedPath = await uploadPhoto(photo, "receita");
+      uploadedPath = await uploadPhoto(photo, "receita", function (msg) {
+        setStatus("#publishStatus", msg);
+      });
     }
     setStatus("#publishStatus", "Publicando sua receita…");
     var payload = {
@@ -946,8 +2084,8 @@ function renderCantinho() {
   if (!statusEl) return;
   var logged = !!state.user;
   var gate = $("#cantinhoGate"), form = $("#cantinhoForm");
-  if (gate) gate.hidden = logged;
-  if (form) form.hidden = !logged;
+  if (gate) gate.hidden = logged || state.passwordRecovery;
+  if (form) form.hidden = !logged || state.passwordRecovery;
 
   if (state.cantinhoLoading && !state.cantinhoLoaded) {
     statusEl.textContent = "Carregando o Cantinho…";
@@ -971,8 +2109,9 @@ function renderCantinho() {
         when.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
       : "";
     var mine = state.user && post.authorId === state.user.id;
+    var img = photoUrl(post.imagePath, post.authorId);
     return '<article class="cantinho-card">' +
-      '<img src="' + esc(photoUrl(post.imagePath)) + '" alt="Foto de café publicada no Cantinho" loading="lazy" onerror="this.remove()">' +
+      (img ? '<img src="' + esc(img) + '" alt="Foto de café publicada no Cantinho" loading="lazy" onerror="this.remove()">' : "") +
       '<div class="cantinho-body">' +
       (post.caption ? "<p>" + esc(post.caption) + "</p>" : "") +
       '<div class="cantinho-meta"><strong>' + esc(post.name || "Anônimo") + "</strong>" +
@@ -990,6 +2129,7 @@ function renderCantinho() {
 }
 async function onCantinho(ev) {
   ev.preventDefault();
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("publicar no Cantinho do Café"); return; }
   var f = ev.target;
   var photo = f.photo && f.photo.files && f.photo.files[0] ? f.photo.files[0] : null;
@@ -1002,8 +2142,9 @@ async function onCantinho(ev) {
   setBusy(f, true);
   var uploadedPath = "";
   try {
-    setStatus("#cantinhoFormStatus", "Enviando sua foto…");
-    uploadedPath = await uploadPhoto(photo, "cantinho");
+    uploadedPath = await uploadPhoto(photo, "cantinho", function (msg) {
+      setStatus("#cantinhoFormStatus", msg);
+    });
     setStatus("#cantinhoFormStatus", "Publicando no Cantinho…");
     var res = await db.from("cantinho_posts").insert({
       author_id: state.user.id,
@@ -1036,6 +2177,7 @@ async function onCantinho(ev) {
   } finally { setBusy(f, false); }
 }
 async function removeCantinho(id, btn) {
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("apagar sua publicação"); return; }
   if (!window.confirm("Apagar esta publicação do Cantinho?")) return;
   if (btn) btn.disabled = true;
@@ -1058,7 +2200,7 @@ async function removeCantinho(id, btn) {
 /* ---------- Trajetória ---------- */
 var animateJourney = false;
 function renderJourney() {
-  if (!state.user) {
+  if (!state.user || state.passwordRecovery) {
     $("#timeline").innerHTML = "";
     $("#emptyTimeline").hidden = true;
     return;
@@ -1079,6 +2221,7 @@ function renderJourney() {
   });
 }
 async function removeJourney(id, btn) {
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("mexer na sua trajetória"); return; }
   if (btn) btn.disabled = true;
   try {
@@ -1095,6 +2238,7 @@ async function removeJourney(id, btn) {
 }
 async function onJourney(ev) {
   ev.preventDefault();
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("registrar sua trajetória"); return; }
   var f = ev.target;
   var badJourney = offensiveIn([f.title.value, f.description.value]);
@@ -1134,6 +2278,7 @@ function fillProfile() {
 }
 async function onProfile(ev) {
   ev.preventDefault();
+  if (recoveryBlocksAction()) return;
   if (!state.user) { requireLogin("editar seu perfil"); return; }
   var f = ev.target;
   var badProfile = offensiveIn([f.name.value, f.bio.value]);
@@ -1164,6 +2309,7 @@ async function onProfile(ev) {
 /* ---------- Inicialização + splash ---------- */
 function init() {
   applyTheme();
+  applyAuthFeatureVisibility();
   renderAuthState();
   renderRecipes();
   renderJourney();
@@ -1183,26 +2329,67 @@ function init() {
   $("#profileForm").addEventListener("submit", onProfile);
   $("#loginForm").addEventListener("submit", onLogin);
   $("#signupForm").addEventListener("submit", onSignup);
-  $all("#loginForm input[name=email], #signupForm input[name=email]").forEach(function (input) {
+  $("#recoveryForm").addEventListener("submit", onPasswordRecoveryRequest);
+  $("#resendForm").addEventListener("submit", onResendConfirmation);
+  $("#newPasswordForm").addEventListener("submit", onNewPassword);
+  $("#cancelRecoveryBtn").addEventListener("click", onCancelRecovery);
+  $all("[data-auth-panel]").forEach(function (b) {
+    b.addEventListener("click", function () { showAuthPanel(b.getAttribute("data-auth-panel")); });
+  });
+  $all("#loginForm input[name=email], #signupForm input[name=email], " +
+       "#recoveryForm input[name=email], #resendForm input[name=email]").forEach(function (input) {
     input.addEventListener("input", function () {
       input.setCustomValidity(
         !input.value || isValidEmail(input.value) ? "" : INVALID_EMAIL_MESSAGE);
     });
   });
-  var signupPassword = $("#signupForm input[name=password]");
-  if (signupPassword) {
-    signupPassword.addEventListener("input", function () {
-      signupPassword.setCustomValidity(
-        !signupPassword.value ? "" : passwordProblem(signupPassword.value));
+  $all("#signupForm input[name=password], #newPasswordForm input[name=password]")
+    .forEach(function (input) {
+      input.addEventListener("input", function () {
+        input.setCustomValidity(!input.value ? "" : passwordProblem(input.value));
+      });
+    });
+  var newPassword = $("#newPasswordForm input[name=password]");
+  var newPasswordConfirm = $("#newPasswordForm input[name=passwordConfirm]");
+  if (newPassword && newPasswordConfirm) {
+    newPasswordConfirm.addEventListener("input", function () {
+      newPasswordConfirm.setCustomValidity(
+        !newPasswordConfirm.value || newPasswordConfirm.value === newPassword.value
+          ? "" : "As senhas não conferem.");
     });
   }
   $("#logoutBtn").addEventListener("click", onLogout);
   $("#authNavBtn").addEventListener("click", goAuth);
   $all("[data-auth-tab]").forEach(function (b) {
     b.addEventListener("click", function () { switchAuthTab(b.getAttribute("data-auth-tab")); });
+    b.addEventListener("keydown", function (ev) {
+      var tabs = $all("[data-auth-tab]");
+      var index = tabs.indexOf(b);
+      var next = null;
+      if (ev.key === "ArrowRight") next = tabs[(index + 1) % tabs.length];
+      else if (ev.key === "ArrowLeft") next = tabs[(index - 1 + tabs.length) % tabs.length];
+      else if (ev.key === "Home") next = tabs[0];
+      else if (ev.key === "End") next = tabs[tabs.length - 1];
+      if (next) {
+        ev.preventDefault();
+        switchAuthTab(next.getAttribute("data-auth-tab"));
+        next.focus();
+      }
+    });
   });
   $all("[data-go-auth]").forEach(function (b) { b.addEventListener("click", goAuth); });
 
+  if (initialAuthReturn.type === "recovery") {
+    // Tentativo até initAuth confirmar sessão + dono da recuperação.
+    state.passwordRecovery = true;
+    state.recoveryUserId = null;
+    renderAuthState();
+    showAuthPanel("newPassword", true);
+    showView("profile");
+    setStatus("#authMessage", "Validando seu link de recuperação…");
+  }
+  initTurnstile();
+  initDailyCoffee();
   animateRecipes = true;
   loadPublicData();
   initAuth();

@@ -15,7 +15,14 @@ aplicativo Linux.
 - `app.js` — interface + integração com o Supabase (login, receitas,
   opiniões, favoritos, trajetória e perfil). O tema continua local
   (`localStorage`); os demais dados vêm do banco online.
-- `config.js` — URL do projeto Supabase e chave **publishable**.
+- `apis.js` — APIs públicas sem chave secreta: Pwned Passwords,
+  IBGE Localidades, BrasilAPI (feriados) e Open-Meteo (clima).
+  A lógica é testável em Node (`npm test` na raiz) e não guarda
+  senha, hash completo nem coordenada precisa.
+- `config.js` — URL do projeto Supabase, chave **publishable**,
+  `turnstileSiteKey` (pública; vazia por enquanto) e as flags
+  `emailConfirmationEnabled`/`passwordRecoveryEnabled` (ambas
+  `false` enquanto Brevo/SMTP estiver pausado).
   Essa chave é pública por desenho e pode ir para o GitHub/site:
   quem protege os dados são o login e as regras de Row Level
   Security (RLS) no banco. **Nunca** coloque aqui a chave
@@ -32,9 +39,25 @@ aplicativo Linux.
   receita, editável), favorita (privado), registra a trajetória
   (privada) e edita o perfil. Barista e consumidor têm as mesmas
   permissões — garantido pelas políticas RLS, não só pela tela.
-- Se a confirmação de e-mail estiver ligada no Supabase, o cadastro
-  pede para confirmar o e-mail antes do primeiro login; o site avisa
-  isso na tela, sem fingir que logou.
+- Com as flags de e-mail em `false`, o cadastro entra direto e o
+  site **não** oferece reenvio de confirmação nem “esqueci minha
+  senha”. O código dessas telas continua preparado para quando o
+  SMTP for configurado/testado e as flags forem ligadas junto do
+  Supabase.
+- **1.4.0 local (ainda não publicada)**: Turnstile configurável
+  (desligado sem site key), fotos reprocessadas sem EXIF (original
+  até 5 MB; upload JPG/PNG/WebP até 3 MB, maior dimensão 1600px;
+  GIF não é aceito), foto de usuário validada como caminho próprio
+  e payload de receita limitado no cliente e no banco.
+- **Trio de APIs local (ainda não publicado)**: cadastro e nova
+  senha consultam o Pwned Passwords enviando só 5 caracteres do
+  hash SHA-1; senha vazada é barrada. Se a consulta falhar, o
+  fluxo segue apenas com a regra local e avisa discretamente
+  (fail-open documentado para o Juiz). Na home, “Café do dia”
+  usa UF/cidades do IBGE, feriados da BrasilAPI e clima do
+  Open-Meteo, com atribuição visível, cache local com TTL e
+  cidade manual como fallback. Sem geolocalização silenciosa e
+  sem salvar coordenada precisa.
 
 ## Rodar localmente
 

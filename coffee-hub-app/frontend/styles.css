@@ -10,6 +10,7 @@
   --bg: #f1e3c8; --surface: #fff8ea; --surface-2: #ecd9b8; --input-bg: #fffaf0;
   --text: #38220f; --muted: #7a5c3e;
   --accent: #a34d1f; --accent-2: #c98a2d; --on-accent: #fff7ec; --teal: #2f6f63;
+  --primary-bg: #8f4219; --primary-hover: #7c3814;
   --border: #d8bd93; --coffee: #5a3420; --cream: #f3e3cf; --tag-text: #6d4a2f;
   --ok: #2e7d32; --shadow: 0 6px 24px rgba(59, 36, 22, .10);
   color-scheme: light;
@@ -18,6 +19,7 @@ html[data-theme="dark"] {
   --bg: #140d08; --surface: #261a10; --surface-2: #1d130b; --input-bg: #1a1009;
   --text: #f7ead9; --muted: #cdb096;
   --accent: #c96a2e; --accent-2: #d9a441; --on-accent: #fff7ec; --teal: #5da08f;
+  --primary-bg: #9a4a1d; --primary-hover: #843e16;
   --border: #54381f; --coffee: #6b4026; --cream: #3f2b1a; --tag-text: #eed9bd;
   --ok: #8fce94; --shadow: 0 8px 28px rgba(0, 0, 0, .45);
   color-scheme: dark;
@@ -36,6 +38,9 @@ body {
   transition: background-color .35s ease, color .35s ease;
 }
 button, input, select, textarea { font: inherit; color: inherit; }
+button:focus-visible, a:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--accent-2); outline-offset: 2px;
+}
 h1, .brand strong, .splash-name, .recipe-body h3, .detail-head h1, .card h2, .timeline h3 {
   font-family: Georgia, "Playfair Display", "Liberation Serif", "DejaVu Serif", "Times New Roman", serif;
   letter-spacing: .015em;
@@ -227,7 +232,9 @@ p { color: var(--muted); }
 }
 .nav-btn:hover { background: var(--cream); color: var(--text); }
 .nav-btn:active { transform: scale(.97); }
-.nav-btn.active { background: var(--accent); color: var(--on-accent); box-shadow: inset 3px 0 0 var(--accent-2); }
+.nav-btn { min-height: 44px; }
+.nav-btn.active { background: var(--primary-bg); color: var(--on-accent); box-shadow: inset 3px 0 0 var(--accent-2); }
+.nav-btn:disabled { opacity: .45; cursor: not-allowed; }
 .sidebar .auth-box { margin-top: auto; }
 .main { flex: 1; min-width: 0; padding: 22px 18px 96px; max-width: 1080px; margin: 0 auto; width: 100%; }
 .bottom-nav {
@@ -265,7 +272,7 @@ input:focus, select:focus, textarea:focus {
   outline: none; border-color: var(--accent-2);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 28%, transparent);
 }
-.check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; min-height: 44px; }
 .check input { accent-color: var(--teal); }
 .check input { width: auto; }
 
@@ -334,14 +341,14 @@ input:focus, select:focus, textarea:focus {
 .row label.grow { flex: 2; }
 .primary-btn {
   border: 0; cursor: pointer; border-radius: 8px; padding: 12px 18px; letter-spacing: .06em; text-transform: uppercase; font-size: .9rem; box-shadow: 0 3px 0 rgba(0, 0, 0, .25);
-  background: var(--accent); color: var(--on-accent); font-weight: 700;
+  background: var(--primary-bg); color: var(--on-accent); font-weight: 700; min-height: 44px;
   transition: background-color .2s ease, transform .15s ease;
 }
-.primary-btn:hover { background: var(--accent-2); }
+.primary-btn:hover { background: var(--primary-hover); }
 .primary-btn:active { transform: scale(.97); }
 .ghost-btn {
   border: 1px solid var(--border); background: var(--surface); cursor: pointer;
-  border-radius: 8px; padding: 10px 14px; font-weight: 600; letter-spacing: .03em;
+  border-radius: 8px; padding: 10px 14px; font-weight: 600; letter-spacing: .03em; min-height: 44px;
   transition: background-color .2s ease, border-color .2s ease, transform .15s ease;
 }
 .ghost-btn:hover { border-color: var(--accent-2); background: var(--cream); }
@@ -365,6 +372,7 @@ input:focus, select:focus, textarea:focus {
 .stars-input button {
   border: 0; background: transparent; cursor: pointer; font-size: 1.7rem;
   color: var(--border); padding: 0 2px; line-height: 1;
+  min-width: 44px; min-height: 44px;
   transition: color .15s ease, transform .15s ease;
 }
 .stars-input button:hover { transform: scale(1.18); }
@@ -417,7 +425,7 @@ input:focus, select:focus, textarea:focus {
 .auth-box { display: flex; flex-direction: column; gap: 8px; }
 .auth-box p { margin: 0; font-size: .9rem; }
 .auth-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
-.auth-tab.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
+.auth-tab.active { background: var(--primary-bg); color: var(--on-accent); border-color: var(--primary-bg); }
 .notice { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; margin-bottom: 16px; }
 .notice p { margin: 0; }
 .status { margin: 0 0 14px; font-weight: 600; }
@@ -448,7 +456,7 @@ input[type="file"] { padding: 9px 11px; }
 
 /* ---------- Botão de tema só com ícone (sol/lua) ---------- */
 .theme-btn {
-  width: 38px; height: 38px; padding: 0; flex: none;
+  width: 44px; height: 44px; padding: 0; flex: none;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 50%;
 }
@@ -480,4 +488,84 @@ input[type="file"] { padding: 9px 11px; }
   font-size: .84rem; color: var(--muted);
 }
 .cantinho-meta strong { color: var(--text); }
-.cantinho-meta .remove { margin-left: auto; padding: 5px 10px; font-size: .82rem; }
+.cantinho-meta .remove { margin-left: auto; padding: 5px 10px; font-size: .82rem; min-height: 44px; }
+
+/* ---------- Café do dia (IBGE + BrasilAPI + Open-Meteo) ---------- */
+.daily-coffee {
+  margin: 0 0 20px; padding: 18px 0 20px;
+  border-bottom: 1px solid var(--border);
+}
+.daily-coffee-head {
+  display: flex; justify-content: space-between; gap: 18px; align-items: flex-start;
+  margin-bottom: 14px;
+}
+.daily-coffee-head h2 {
+  margin: 0 0 5px; font-size: 1.45rem;
+  font-family: Georgia, "Playfair Display", "Liberation Serif", "DejaVu Serif", "Times New Roman", serif;
+}
+.daily-coffee-head p { margin: 0; max-width: 62ch; }
+.daily-kicker {
+  margin: 0 0 3px !important; color: var(--accent-2);
+  font-size: .72rem; font-weight: 800; letter-spacing: .16em; text-transform: uppercase;
+}
+.daily-attribution {
+  flex: none; max-width: 190px; text-align: right;
+  font-size: .78rem; line-height: 1.45;
+}
+.daily-coffee-form {
+  display: grid; grid-template-columns: minmax(150px, .7fr) minmax(190px, 1.3fr) auto;
+  gap: 12px; align-items: end;
+}
+.daily-coffee-form label, .daily-manual label {
+  display: flex; flex-direction: column; gap: 6px;
+  font-weight: 600; font-size: .94rem;
+}
+.daily-coffee-form select, .daily-manual input { min-height: 44px; }
+.daily-submit { white-space: nowrap; }
+.daily-manual {
+  display: flex; gap: 12px; align-items: end; flex-wrap: wrap; margin-top: 12px;
+}
+.daily-manual label { flex: 1 1 240px; }
+.daily-status { margin: 12px 0 0; min-height: 1.45em; }
+.daily-result {
+  margin-top: 14px; padding: 16px 0 2px 18px;
+  border-left: 3px double var(--accent-2);
+}
+.daily-result[hidden] { display: none !important; }
+.daily-place {
+  margin: 0 0 4px; color: var(--accent-2);
+  font-size: .78rem; font-weight: 800; letter-spacing: .13em; text-transform: uppercase;
+}
+.daily-weather {
+  margin: 0 0 8px; color: var(--text);
+  font-family: Georgia, "Playfair Display", "Liberation Serif", "DejaVu Serif", "Times New Roman", serif;
+  font-size: clamp(1.35rem, 4vw, 2rem); line-height: 1.15;
+}
+.daily-suggestion { margin: 0 0 8px; max-width: 68ch; line-height: 1.55; }
+.daily-holiday { margin: 0 0 12px; color: var(--text); font-weight: 600; }
+.daily-result .ghost-btn { margin-top: 2px; }
+@media (max-width: 700px) {
+  .daily-coffee-head { flex-direction: column; gap: 8px; }
+  .daily-attribution { max-width: none; text-align: left; }
+  .daily-coffee-form { grid-template-columns: 1fr; }
+  .daily-submit { width: 100%; }
+  .daily-manual .ghost-btn { width: 100%; }
+}
+
+/* ---------- Recuperação/confirmação de e-mail + Turnstile ---------- */
+#authCard h2 {
+  margin: 0; font-size: 1.25rem;
+  font-family: Georgia, "Playfair Display", "Liberation Serif", "DejaVu Serif", "Times New Roman", serif;
+}
+.auth-help { display: flex; gap: 8px 18px; flex-wrap: wrap; }
+.link-btn {
+  border: 0; background: transparent; cursor: pointer; padding: 4px 0;
+  min-height: 44px; display: inline-flex; align-items: center;
+  color: var(--accent-2); font-weight: 700; text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.link-btn:hover { color: var(--accent); }
+.link-btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 3px; border-radius: 3px; }
+.turnstile-box { display: flex; flex-direction: column; gap: 6px; min-height: 65px; }
+.turnstile-widget { min-height: 65px; }
+.turnstile-status { margin: 0; font-size: .88rem; }

@@ -13,8 +13,19 @@
 
    NUNCA coloque aqui a chave secret/service_role, a senha do banco ou
    qualquer segredo. Segredo em código de site/GitHub = vazamento.
+
+   Turnstile: a site key é PÚBLICA e pode ficar aqui. A secret key do
+   Turnstile NUNCA vai no frontend: ela fica só no Supabase Auth.
+   Vazio = widget desligado (estado antes de criar a conta Cloudflare).
+
+   emailConfirmationEnabled/passwordRecoveryEnabled devem refletir o
+   SMTP real: false enquanto confirmação/recuperação por e-mail não
+   estiverem configuradas e testadas no Supabase.
    ===================================================================== */
 window.COFFEE_HUB_CONFIG = {
   supabaseUrl: "https://SEU-PROJETO.supabase.co", // placeholder
-  supabasePublishableKey: "sb_publishable_PLACEHOLDER" // placeholder
+  turnstileSiteKey: "", // pública; preencher após criar o widget no Cloudflare
+  supabasePublishableKey: "sb_publishable_PLACEHOLDER", // placeholder
+  emailConfirmationEnabled: false,
+  passwordRecoveryEnabled: false
 };

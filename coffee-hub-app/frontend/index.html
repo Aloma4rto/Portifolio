@@ -156,7 +156,7 @@
         </div>
       </div>
       <nav class="nav" aria-label="Navegação principal">
-        <button data-view="home" class="nav-btn active">Receitas</button>
+        <button data-view="home" class="nav-btn active" aria-current="page">Receitas</button>
         <button data-view="cantinho" class="nav-btn">Cantinho do Café</button>
         <button data-view="publish" class="nav-btn" data-auth-only hidden>Publicar receita</button>
         <button data-view="journey" class="nav-btn" data-auth-only hidden>Minha trajetória</button>
@@ -179,6 +179,37 @@
           </div>
           <button class="ghost-btn theme-btn theme-mobile" type="button" data-theme-toggle aria-label="Mudar para tema claro" title="Mudar para tema claro"></button>
         </header>
+        <section class="daily-coffee" aria-labelledby="dailyCoffeeTitle">
+          <div class="daily-coffee-head">
+            <div>
+              <p class="daily-kicker">Caderno do dia</p>
+              <h2 id="dailyCoffeeTitle">Café do dia</h2>
+              <p>Escolha sua cidade e a gente sugere uma receita pelo clima daí. Sem localização silenciosa: a preferência fica só neste navegador.</p>
+            </div>
+            <p class="daily-attribution">Clima: Open-Meteo · Cidades: IBGE · Feriados: BrasilAPI</p>
+          </div>
+          <form id="dailyCoffeeForm" class="daily-coffee-form">
+            <label>Estado
+              <select id="dailyState" name="state" required>
+                <option value="">Carregando estados…</option>
+              </select>
+            </label>
+            <label>Cidade
+              <select id="dailyCity" name="city" required disabled>
+                <option value="">Escolha o estado primeiro</option>
+              </select>
+            </label>
+            <button class="primary-btn daily-submit" type="submit">Ver café do dia</button>
+          </form>
+          <div id="dailyManualCity" class="daily-manual" hidden>
+            <label>Não consegui carregar a lista. Digite a cidade
+              <input id="dailyManualCityInput" type="text" maxlength="100" autocomplete="address-level2" placeholder="Ex.: Itapetininga">
+            </label>
+            <button class="ghost-btn" id="dailyManualCityBtn" type="button">Usar cidade digitada</button>
+          </div>
+          <p id="dailyCoffeeStatus" class="status daily-status" role="status">Escolha estado e cidade para ver a sugestão.</p>
+          <div id="dailyCoffeeResult" class="daily-result" aria-live="polite" hidden></div>
+        </section>
         <div class="toolbar">
           <input id="search" type="search" placeholder="Buscar receita ou método..." aria-label="Buscar receita">
           <label class="check"><input id="onlyFavorites" type="checkbox"> Só favoritos</label>
@@ -213,12 +244,14 @@
           </div>
           <label>Descrição curta <textarea name="description" rows="2" maxlength="240" placeholder="Como fica o resultado?"></textarea></label>
           <label>Ingredientes e proporções (um por linha)
-            <textarea name="ingredients" rows="4" required placeholder="18 g de café&#10;36 g de água&#10;120 ml de leite"></textarea></label>
+            <textarea name="ingredients" rows="4" required maxlength="3300" placeholder="18 g de café&#10;36 g de água&#10;120 ml de leite"></textarea>
+            <small class="hint">Até 30 ingredientes, 160 caracteres por linha.</small></label>
           <label>Foto da receita (opcional)
-            <input name="photo" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
-            <small class="hint">Imagem de até 5 MB. Sem foto, o cartão mostra a arte com a inicial do nome.</small></label>
+            <input name="photo" type="file" accept="image/jpeg,image/png,image/webp">
+            <small class="hint">JPG, PNG ou WebP de até 5 MB. A foto é redimensionada para até 3 MB e enviada sem metadados (EXIF), ficando pública. Sem foto, o cartão mostra a arte com a inicial do nome.</small></label>
           <label>Passo a passo (um passo por linha)
-            <textarea name="steps" rows="5" required placeholder="Moa o café...&#10;Extraia por 25–30 s..."></textarea></label>
+            <textarea name="steps" rows="5" required maxlength="8300" placeholder="Moa o café...&#10;Extraia por 25–30 s..."></textarea>
+            <small class="hint">Até 30 passos, 600 caracteres por passo.</small></label>
           <button class="primary-btn" type="submit">Publicar receita</button>
           <p id="publishStatus" class="status" role="status" hidden></p>
         </form>
@@ -254,8 +287,8 @@
           <button class="primary-btn" type="button" data-go-auth>Entrar / criar conta</button>
         </div>
         <form id="cantinhoForm" class="card form" hidden>
-          <label>Foto do seu café <input name="photo" type="file" required accept="image/jpeg,image/png,image/webp,image/gif">
-            <small class="hint">Imagem obrigatória, de até 5 MB.</small></label>
+          <label>Foto do seu café <input name="photo" type="file" required accept="image/jpeg,image/png,image/webp">
+            <small class="hint">JPG, PNG ou WebP de até 5 MB. A foto é redimensionada para até 3 MB, enviada sem metadados (EXIF) e fica pública no Cantinho.</small></label>
           <label>Legenda (opcional) <textarea name="caption" rows="2" maxlength="280" placeholder="Como foi seu café de hoje?"></textarea></label>
           <button class="primary-btn" type="submit">Publicar no Cantinho</button>
           <p id="cantinhoFormStatus" class="status" role="status" hidden></p>
@@ -272,25 +305,87 @@
 
         <div id="authCard" class="card">
           <div class="auth-tabs" role="tablist" aria-label="Entrar ou criar conta">
-            <button type="button" class="ghost-btn auth-tab active" data-auth-tab="login">Entrar</button>
-            <button type="button" class="ghost-btn auth-tab" data-auth-tab="signup">Criar conta</button>
+            <button type="button" id="authTabLogin" class="ghost-btn auth-tab active" data-auth-tab="login" role="tab" aria-selected="true" aria-controls="loginForm" tabindex="0">Entrar</button>
+            <button type="button" id="authTabSignup" class="ghost-btn auth-tab" data-auth-tab="signup" role="tab" aria-selected="false" aria-controls="signupForm" tabindex="-1">Criar conta</button>
           </div>
 
-          <form id="loginForm" class="form">
+          <form id="loginForm" class="form" role="tabpanel" aria-labelledby="authTabLogin">
             <label>E-mail <input name="email" type="email" required autocomplete="email" placeholder="voce@exemplo.com"></label>
             <label>Senha <input name="password" type="password" required autocomplete="current-password" placeholder="Sua senha"></label>
+            <div class="turnstile-box" data-turnstile-for="login" hidden>
+              <span class="hint">Verificação anti-robô</span>
+              <div class="turnstile-widget"></div>
+              <p class="status turnstile-status" role="status" hidden></p>
+            </div>
             <button class="primary-btn" type="submit">Entrar</button>
+            <div class="auth-help">
+              <button class="link-btn" type="button" data-auth-panel="recovery" data-auth-feature="recovery" hidden>Esqueci minha senha</button>
+              <button class="link-btn" type="button" data-auth-panel="resend" data-auth-feature="resend" hidden>Reenviar e-mail de confirmação</button>
+            </div>
           </form>
 
-          <form id="signupForm" class="form" hidden>
+          <form id="signupForm" class="form" role="tabpanel" aria-labelledby="authTabSignup" hidden>
             <label>Seu nome <input name="name" required maxlength="60" autocomplete="name" placeholder="Como quer ser chamado?"></label>
             <label>Você é
               <select name="type"><option value="barista">Barista</option><option value="consumidor">Consumidor / amante de café</option></select>
             </label>
             <label>E-mail <input name="email" type="email" required autocomplete="email" placeholder="voce@exemplo.com"></label>
             <label>Senha <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Crie uma senha com letras e números">
-              <span class="hint">Mínimo de 6 caracteres, com pelo menos uma letra e um número.</span></label>
+              <span class="hint">Mínimo de 6 caracteres, com pelo menos uma letra e um número. Também conferimos se ela já vazou em outro site, sem enviar sua senha.</span></label>
+            <div class="turnstile-box" data-turnstile-for="signup" hidden>
+              <span class="hint">Verificação anti-robô</span>
+              <div class="turnstile-widget"></div>
+              <p class="status turnstile-status" role="status" hidden></p>
+            </div>
             <button class="primary-btn" type="submit">Criar conta</button>
+            <p class="hint" id="signupEmailHint">Ao criar a conta, você já entra direto. A confirmação por e-mail ainda não está ativa.</p>
+            <div class="auth-help">
+              <button class="link-btn" type="button" data-auth-panel="resend" data-auth-feature="resend" hidden>Reenviar e-mail de confirmação</button>
+            </div>
+          </form>
+
+          <form id="recoveryForm" class="form" hidden>
+            <h2>Recuperar senha</h2>
+            <p class="hint" id="recoveryIntro">Informe seu e-mail. Se houver uma conta com ele, enviaremos um link para criar uma nova senha.</p>
+            <p class="status error" id="recoveryDisabledNotice" role="status" hidden>Recuperação de senha por e-mail ainda não está ativa. Por enquanto, guarde bem sua senha; se já estiver logado, continue usando sua conta normalmente.</p>
+            <label>E-mail <input name="email" type="email" required autocomplete="email" placeholder="voce@exemplo.com"></label>
+            <div class="turnstile-box" data-turnstile-for="recovery" hidden>
+              <span class="hint">Verificação anti-robô</span>
+              <div class="turnstile-widget"></div>
+              <p class="status turnstile-status" role="status" hidden></p>
+            </div>
+            <button class="primary-btn" id="recoverySubmitBtn" type="submit">Enviar link de recuperação</button>
+            <div class="auth-help">
+              <button class="link-btn" type="button" data-auth-panel="login">Voltar para entrar</button>
+            </div>
+          </form>
+
+          <form id="resendForm" class="form" hidden>
+            <h2>Reenviar confirmação</h2>
+            <p class="hint" id="resendIntro">Informe o e-mail usado no cadastro. Se houver uma conta aguardando confirmação, enviaremos um novo link.</p>
+            <p class="status error" id="resendDisabledNotice" role="status" hidden>Confirmação de e-mail ainda não está ativa, então não há link para reenviar. Ao criar a conta, você já entra direto.</p>
+            <label>E-mail <input name="email" type="email" required autocomplete="email" placeholder="voce@exemplo.com"></label>
+            <div class="turnstile-box" data-turnstile-for="resend" hidden>
+              <span class="hint">Verificação anti-robô</span>
+              <div class="turnstile-widget"></div>
+              <p class="status turnstile-status" role="status" hidden></p>
+            </div>
+            <button class="primary-btn" id="resendSubmitBtn" type="submit">Reenviar e-mail de confirmação</button>
+            <div class="auth-help">
+              <button class="link-btn" type="button" data-auth-panel="login">Voltar para entrar</button>
+            </div>
+          </form>
+
+          <form id="newPasswordForm" class="form" hidden>
+            <h2>Criar nova senha</h2>
+            <p class="hint">Você abriu o link de recuperação. Escolha uma nova senha para concluir.</p>
+            <label>Nova senha <input name="password" type="password" required minlength="6" autocomplete="new-password" placeholder="Nova senha com letras e números">
+              <span class="hint">Mínimo de 6 caracteres, com pelo menos uma letra e um número. Também conferimos se ela já vazou em outro site, sem enviar sua senha.</span></label>
+            <label>Repita a nova senha <input name="passwordConfirm" type="password" required minlength="6" autocomplete="new-password" placeholder="Repita a nova senha"></label>
+            <button class="primary-btn" type="submit">Salvar nova senha</button>
+            <div class="auth-help">
+              <button class="link-btn" type="button" id="cancelRecoveryBtn">Cancelar e voltar</button>
+            </div>
           </form>
           <p id="authMessage" class="status" role="status" hidden></p>
         </div>
@@ -314,7 +409,7 @@
     </main>
 
     <nav class="bottom-nav" aria-label="Navegação principal">
-      <button data-view="home" class="nav-btn active">Receitas</button>
+      <button data-view="home" class="nav-btn active" aria-current="page">Receitas</button>
       <button data-view="cantinho" class="nav-btn">Cantinho</button>
       <button data-view="publish" class="nav-btn" data-auth-only hidden>Publicar</button>
       <button data-view="journey" class="nav-btn" data-auth-only hidden>Trajetória</button>
@@ -328,6 +423,7 @@
        os dados são o login e as regras RLS no banco. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
   <script src="config.js"></script>
+  <script src="apis.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
